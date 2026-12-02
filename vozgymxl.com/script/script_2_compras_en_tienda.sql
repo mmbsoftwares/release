@@ -294,34 +294,33 @@ CREATE INDEX IF NOT EXISTS app_reconciliation_jobs_due_idx
     ON app_reconciliation_jobs (status, next_check_at);
 
 -- ---------------------------------------------------------------------------
--- Actividad de entrenamiento y ejercicios completados
+-- Rutinas ejecutadas y cuota gratuita
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS app_exercise_events (
+CREATE TABLE IF NOT EXISTS app_workout_events (
     id               bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     appid            text        NOT NULL,
     email            text        NOT NULL,
     plan_id          text        NOT NULL,
-    exercise_id      text        NOT NULL,
-    duration_seconds integer     NOT NULL DEFAULT 0,
     completed_at     timestamptz NOT NULL,
     created_at       timestamptz NOT NULL DEFAULT now(),
 
-    CONSTRAINT app_exercise_events_identity_key UNIQUE (appid, email, plan_id, exercise_id, completed_at),
-    CONSTRAINT app_exercise_events_appid_valid CHECK (
+    CONSTRAINT app_workout_events_identity_key UNIQUE (appid, email, plan_id, completed_at),
+    CONSTRAINT app_workout_events_appid_valid CHECK (
         appid = lower(btrim(appid))
         AND appid ~ '^[a-z0-9][a-z0-9._-]{1,99}$'
     ),
-    CONSTRAINT app_exercise_events_email_normalized CHECK (
+    CONSTRAINT app_workout_events_email_normalized CHECK (
         email = lower(btrim(email))
         AND position('@' IN email) > 1
         AND length(email) <= 254
     ),
-    CONSTRAINT app_exercise_events_plan_length CHECK (char_length(plan_id) BETWEEN 1 AND 160),
-    CONSTRAINT app_exercise_events_exercise_length CHECK (char_length(exercise_id) BETWEEN 1 AND 160),
-    CONSTRAINT app_exercise_events_duration_valid CHECK (duration_seconds BETWEEN 0 AND 86400)
+    CONSTRAINT app_workout_events_plan_length CHECK (char_length(plan_id) BETWEEN 1 AND 160)
 );
 
-CREATE INDEX IF NOT EXISTS app_exercise_events_user_time_idx
-    ON app_exercise_events (appid, email, completed_at DESC);
+CREATE INDEX IF NOT EXISTS app_workout_events_user_time_idx
+    ON app_workout_events (appid, email, completed_at DESC);
+
+CREATE INDEX IF NOT EXISTS app_workout_events_account_idx
+    ON app_workout_events (appid, email);
 
 COMMIT;
