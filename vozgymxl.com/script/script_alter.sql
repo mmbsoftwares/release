@@ -7,10 +7,13 @@
 -- Es idempotente. Separa el derecho vigente por tienda para que una compra de
 -- Google Play no sobrescriba una de App Store. Cada base de datos representa un
 -- unico ambiente operativo (produccion o sandbox). Tambien actualiza la
--- restriccion de acciones de facturacion y reconstruye los movimientos
--- vencidos que no pudieron guardarse con la restriccion anterior.
+-- restriccion de acciones de facturacion. La reparacion de movimientos
+-- vencidos se ejecuta despues con script_reconciliar_vencidos.sql.
 
 BEGIN;
+
+ALTER TABLE app_users
+    ADD COLUMN IF NOT EXISTS appversion varchar(10);
 
 -- La clave anterior era (appid, email, entitlement_type). Se reemplaza sin
 -- tocar las filas existentes para poder reconstruir una fila por tienda.
@@ -107,71 +110,8 @@ ALTER TABLE app_billing_movements
         )
     );
 
--- Un reintento de Apple vuelve a encontrar el evento ya guardado y no ejecuta
--- de nuevo la creacion del movimiento. Se reconstruye de forma explicita e
--- idempotente desde el evento confiable que ya quedo en app_payment_events.
-INSERT INTO app_billing_movements (
-    appid, email, payment_event_id, action, entitlement_type,
-    amount_minor, currency, provider, provider_transaction_id,
-    original_transaction_id, product_id, purchased_at, period_start,
-    period_end, environment, language, restored, created_at
-)
-SELECT
-    event.appid,
-    event.email,
-    event.event_id,
-    'expired',
-    event.entitlement_type,
-    NULL,
-    NULL,
-    event.provider,
-    event.provider_transaction_id,
-    event.original_transaction_id,
-    event.product_id,
-    event.occurred_at,
-    event.period_start,
-    event.period_end,
-    event.environment,
-    COALESCE(NULLIF(btrim(account.applanguage), ''), 'en'),
-    event.restored,
-    event.created_at
-  FROM app_payment_events AS event
-  LEFT JOIN LATERAL (
-      SELECT u.applanguage
-        FROM app_users AS u
-       WHERE u.appid = event.appid
-         AND u.email = event.email
-         AND u.deleted_at IS NULL
-       ORDER BY u.updated_at DESC
-       LIMIT 1
-  ) AS account ON TRUE
-  LEFT JOIN app_billing_movements AS movement
-    ON movement.appid = event.appid
-   AND movement.email = event.email
-   AND movement.provider = event.provider
-   AND movement.environment = event.environment
-   AND movement.provider_transaction_id = event.provider_transaction_id
-   AND movement.action = 'expired'
- WHERE event.status = 'expired'
-   AND movement.id IS NULL
-ON CONFLICT (
-    appid, email, provider, environment, provider_transaction_id, action
-) DO NOTHING;
-
 DROP INDEX IF EXISTS app_entitlements_scope_idx;
 CREATE INDEX app_entitlements_scope_idx
     ON app_entitlements (appid, email, source);
-
-SELECT count(*) AS movimientos_vencidos_pendientes
-  FROM app_payment_events AS event
-  LEFT JOIN app_billing_movements AS movement
-    ON movement.appid = event.appid
-   AND movement.email = event.email
-   AND movement.provider = event.provider
-   AND movement.environment = event.environment
-   AND movement.provider_transaction_id = event.provider_transaction_id
-   AND movement.action = 'expired'
- WHERE event.status = 'expired'
-   AND movement.id IS NULL;
 
 COMMIT;
