@@ -76,6 +76,11 @@ WHERE EXCLUDED.last_event_at >= app_entitlements.last_event_at;
 -- Apple y Google usan "expired" como accion visible. Una base con la
 -- restriccion anterior rechazaba ese valor y dejaba el webhook en 500 despues
 -- de actualizar el evento y el derecho.
+-- La restriccion se elimina primero porque la version vieja tampoco admite
+-- "failed", que puede aparecer al normalizar filas historicas "other".
+ALTER TABLE app_billing_movements
+    DROP CONSTRAINT IF EXISTS app_billing_movements_action_valid;
+
 UPDATE app_billing_movements AS movement
    SET action = 'failed'
  WHERE movement.action = 'other'
@@ -92,9 +97,6 @@ UPDATE app_billing_movements AS movement
 
 DELETE FROM app_billing_movements
  WHERE action = 'other';
-
-ALTER TABLE app_billing_movements
-    DROP CONSTRAINT IF EXISTS app_billing_movements_action_valid;
 
 ALTER TABLE app_billing_movements
     ADD CONSTRAINT app_billing_movements_action_valid CHECK (
