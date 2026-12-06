@@ -7,13 +7,10 @@
 -- Es idempotente. Separa el derecho vigente por tienda para que una compra de
 -- Google Play no sobrescriba una de App Store. Cada base de datos representa un
 -- unico ambiente operativo (produccion o sandbox). Tambien actualiza la
--- restriccion de acciones de facturacion. La reparacion de movimientos
--- vencidos se ejecuta despues con script_reconciliar_vencidos.sql.
+-- restriccion de acciones de facturacion. Tambien elimina las estructuras de
+-- reintento y reconciliacion que ya no usa el API.
 
 BEGIN;
-
-ALTER TABLE app_users
-    ADD COLUMN IF NOT EXISTS appversion varchar(10);
 
 -- La clave anterior era (appid, email, entitlement_type). Se reemplaza sin
 -- tocar las filas existentes para poder reconstruir una fila por tienda.
@@ -109,6 +106,18 @@ ALTER TABLE app_billing_movements
             'expired', 'failed'
         )
     );
+
+-- El API procesa cada webhook una sola vez. Si no puede aplicarlo, registra el
+-- error y responde a la tienda sin guardar una cola de reintentos.
+DROP INDEX IF EXISTS app_pending_notifications_retry_idx;
+DROP TABLE IF EXISTS app_pending_notifications;
+
+-- La conciliacion periodica fue retirada. La recuperacion de compras vigentes
+-- queda a cargo de /payments/verify y del boton de restaurar compras.
+DROP INDEX IF EXISTS app_reconciliation_state_due_idx;
+DROP TABLE IF EXISTS app_reconciliation_state;
+DROP INDEX IF EXISTS app_reconciliation_jobs_due_idx;
+DROP TABLE IF EXISTS app_reconciliation_jobs;
 
 DROP INDEX IF EXISTS app_entitlements_scope_idx;
 CREATE INDEX app_entitlements_scope_idx
