@@ -1,0 +1,831 @@
+-- Esquema completo de VozGymXL para PostgreSQL 13 o superior.
+--
+-- Este script construye una base nueva. Es idempotente para una base que ya
+-- tiene este mismo modelo, pero no migra tablas existentes con una definicion
+-- anterior. Para cambios posteriores se usa db/script_alter.sql.
+--
+--     psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/script_create.sql
+
+BEGIN;
+
+-- ---------------------------------------------------------------------------
+-- Usuarios registrados desde POST /api/app
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS app_users (
+    id                  uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    appid               text        NOT NULL,
+    applanguage         text        NOT NULL DEFAULT 'en',
+    appversion          varchar(10),
+    email               text        NOT NULL,
+    name                text        NOT NULL,
+    sex                 text        NOT NULL,
+    age                 smallint    NOT NULL,
+    experience          text        NOT NULL,
+    device_country      text,
+    device_os           text        NOT NULL,
+    device_os_version   text,
+    provider_id         text,
+    fullaccess          smallint    NOT NULL DEFAULT 0,
+    fullaccess_expired  timestamptz,
+    push_provider       text,
+    push_token_type     text,
+    push_token          text,
+    push_enabled        boolean,
+    terms_accepted      boolean     NOT NULL DEFAULT false,
+    terms_accepted_at   timestamptz,
+    email_verified      boolean     NOT NULL DEFAULT false,
+    email_verified_at   timestamptz,
+    last_registered_at  timestamptz NOT NULL DEFAULT now(),
+    origin_ip           inet,
+    user_agent          text,
+    created_at          timestamptz NOT NULL DEFAULT now(),
+    updated_at          timestamptz NOT NULL DEFAULT now(),
+    deleted_at          timestamptz,
+
+    CONSTRAINT app_users_appid_valid CHECK (
+        appid = lower(btrim(appid))
+        AND appid ~ '^[a-z0-9][a-z0-9._-]{1,99}$'
+    ),
+    CONSTRAINT app_users_applanguage_valid CHECK (applanguage IN (
+        'en', 'es', 'pt', 'it', 'ru', 'zh', 'ko', 'ja', 'fr', 'de',
+        'tr', 'hi', 'ar', 'bn', 'id', 'ur', 'vi', 'nl', 'pl', 'uk'
+    )),
+    CONSTRAINT app_users_email_normalized CHECK (
+        email = lower(btrim(email))
+        AND position('@' IN email) > 1
+        AND length(email) <= 254
+    ),
+    CONSTRAINT app_users_name_length CHECK (char_length(name) BETWEEN 2 AND 60),
+    CONSTRAINT app_users_sex_valid CHECK (sex IN ('male', 'female', 'other')),
+    CONSTRAINT app_users_age_sane CHECK (age BETWEEN 1 AND 120),
+    CONSTRAINT app_users_experience_valid CHECK (
+        experience IN ('beginner', 'intermediate', 'advanced')
+    ),
+    CONSTRAINT app_users_device_country_valid CHECK (
+        device_country IS NULL OR device_country ~ '^[A-Z]{2}$'
+    ),
+    CONSTRAINT app_users_device_os_valid CHECK (device_os IN ('android', 'ios')),
+    CONSTRAINT app_users_device_os_version_length CHECK (
+        device_os_version IS NULL OR char_length(device_os_version) <= 40
+    ),
+    CONSTRAINT app_users_provider_valid CHECK (
+        provider_id IS NULL OR provider_id IN ('google_play', 'app_store')
+    ),
+    CONSTRAINT app_users_fullaccess_valid CHECK (
+        fullaccess IN (0, 1)
+    ),
+    CONSTRAINT app_users_push_provider_valid CHECK (
+        push_provider IS NULL OR push_provider IN ('fcm')
+    ),
+    CONSTRAINT app_users_push_token_type_valid CHECK (
+        push_token_type IS NULL OR push_token_type IN ('fid', 'fcm')
+    ),
+    CONSTRAINT app_users_push_token_length CHECK (
+        push_token IS NULL OR char_length(push_token) <= 4096
+    ),
+    CONSTRAINT app_users_terms_consistency CHECK (
+        NOT terms_accepted OR terms_accepted_at IS NOT NULL
+    ),
+    CONSTRAINT app_users_verified_consistency CHECK (
+        NOT email_verified OR email_verified_at IS NOT NULL
+    )
+);
+
+-- La cuenta de enrolamiento se identifica por aplicacion, correo y tienda.
+-- Un correo suprimido puede volver a registrarse.
+CREATE UNIQUE INDEX IF NOT EXISTS app_users_app_email_provider_active_key
+    ON app_users (appid, email, COALESCE(provider_id, ''))
+    WHERE deleted_at IS NULL;
+
+CREATE INDEX IF NOT EXISTS app_users_email_idx
+    ON app_users (email);
+
+-- ---------------------------------------------------------------------------
+-- Respaldo vigente de entrenamientos por cuenta
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS app_training_backups (
+    user_id      uuid        PRIMARY KEY REFERENCES app_users (id) ON DELETE CASCADE,
+    payload_gzip bytea       NOT NULL,
+    gzip_size_kb integer     NOT NULL DEFAULT 0,
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    updated_at   timestamptz NOT NULL DEFAULT now(),
+
+    CONSTRAINT app_training_backups_gzip_size CHECK (
+        gzip_size_kb >= 0
+    )
+);
+
+-- ---------------------------------------------------------------------------
+-- Codigos de verificacion enviados por correo
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS verification_codes (
+    id             bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id        uuid        NOT NULL REFERENCES app_users (id) ON DELETE CASCADE,
+    code_hash      text        NOT NULL,
+    sent_at        timestamptz NOT NULL DEFAULT now(),
+    expires_at     timestamptz NOT NULL,
+    attempts       smallint    NOT NULL DEFAULT 0,
+    max_attempts   smallint    NOT NULL DEFAULT 5,
+    consumed_at    timestamptz,
+    invalidated_at timestamptz,
+
+    CONSTRAINT verification_codes_hash_format CHECK (code_hash ~ '^[0-9a-f]{64}$'),
+    CONSTRAINT verification_codes_window_valid CHECK (expires_at > sent_at),
+    CONSTRAINT verification_codes_max_attempts_valid CHECK (
+        max_attempts BETWEEN 1 AND 10
+    ),
+    CONSTRAINT verification_codes_attempts_valid CHECK (
+        attempts BETWEEN 0 AND max_attempts
+    ),
+    CONSTRAINT verification_codes_terminal_exclusive CHECK (
+        consumed_at IS NULL OR invalidated_at IS NULL
+    )
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS verification_codes_active_key
+    ON verification_codes (user_id)
+    WHERE consumed_at IS NULL AND invalidated_at IS NULL;
+
+CREATE INDEX IF NOT EXISTS verification_codes_expiry_idx
+    ON verification_codes (expires_at);
+
+-- ---------------------------------------------------------------------------
+-- Derechos comerciales y proyeccion compatible por tienda
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS app_entitlements (
+    appid                   text        NOT NULL,
+    email                   text        NOT NULL,
+    entitlement_type        text        NOT NULL,
+    status                  text        NOT NULL,
+    source                  text        NOT NULL,
+    product_id              text        NOT NULL DEFAULT '',
+    provider_reference      text        NOT NULL DEFAULT '',
+    active_until            timestamptz,
+    grace_until             timestamptz,
+    provider_status         text        NOT NULL DEFAULT '',
+    environment             text        NOT NULL DEFAULT 'production',
+    original_transaction_id text        NOT NULL DEFAULT '',
+    base_plan_id            text        NOT NULL DEFAULT '',
+    auto_renewing           boolean     NOT NULL DEFAULT false,
+    last_event_at           timestamptz NOT NULL,
+    store_purchase_id       uuid,
+    created_at              timestamptz NOT NULL DEFAULT now(),
+    updated_at              timestamptz NOT NULL DEFAULT now(),
+
+    PRIMARY KEY (appid, email, entitlement_type, source),
+    CONSTRAINT app_entitlements_appid_valid CHECK (
+        appid = lower(btrim(appid))
+        AND appid ~ '^[a-z0-9][a-z0-9._-]{1,99}$'
+    ),
+    CONSTRAINT app_entitlements_email_normalized CHECK (
+        email = lower(btrim(email))
+        AND position('@' IN email) > 1
+        AND length(email) <= 254
+    ),
+    CONSTRAINT app_entitlements_type_valid CHECK (
+        entitlement_type IN ('monthly', 'annual', 'lifetime')
+    ),
+    CONSTRAINT app_entitlements_status_valid CHECK (
+        status IN (
+            'pending', 'active', 'grace', 'billing_retry', 'on_hold',
+            'paused', 'expired', 'cancelled', 'refunded', 'revoked', 'failed'
+        )
+    ),
+    CONSTRAINT app_entitlements_source_valid CHECK (
+        source IN ('legacy', 'manual', 'google_play', 'app_store')
+    ),
+    CONSTRAINT app_entitlements_product_length CHECK (char_length(product_id) <= 200),
+    CONSTRAINT app_entitlements_reference_length CHECK (
+        char_length(provider_reference) <= 255
+    ),
+    CONSTRAINT app_entitlements_provider_status_length CHECK (
+        char_length(provider_status) <= 80
+    ),
+    CONSTRAINT app_entitlements_original_transaction_length CHECK (
+        char_length(original_transaction_id) <= 255
+    ),
+    CONSTRAINT app_entitlements_base_plan_length CHECK (char_length(base_plan_id) <= 80),
+    CONSTRAINT app_entitlements_environment_valid CHECK (
+        environment IN ('production', 'sandbox')
+    ),
+    CONSTRAINT app_entitlements_subscription_deadline CHECK (
+        entitlement_type NOT IN ('monthly', 'annual')
+        OR active_until IS NOT NULL
+        OR status IN (
+            'pending', 'on_hold', 'paused', 'expired',
+            'refunded', 'revoked', 'failed'
+        )
+    ),
+    CONSTRAINT app_entitlements_grace_order CHECK (
+        grace_until IS NULL
+        OR active_until IS NULL
+        OR grace_until >= active_until
+    ),
+    CONSTRAINT app_entitlements_legacy_lifetime CHECK (
+        source <> 'legacy' OR entitlement_type = 'lifetime'
+    )
+);
+
+CREATE INDEX IF NOT EXISTS app_entitlements_status_idx
+    ON app_entitlements (status, active_until, grace_until);
+
+CREATE INDEX IF NOT EXISTS app_entitlements_scope_idx
+    ON app_entitlements (appid, email, source);
+
+CREATE INDEX IF NOT EXISTS app_entitlements_store_purchase_idx
+    ON app_entitlements (store_purchase_id)
+    WHERE store_purchase_id IS NOT NULL;
+
+-- ---------------------------------------------------------------------------
+-- Perfiles publicos de aplicacion usados en los correos
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS app_profiles (
+    appid       text        PRIMARY KEY,
+    name        text        NOT NULL,
+    icon_url    text,
+    support_url text,
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    updated_at  timestamptz NOT NULL DEFAULT now(),
+
+    CONSTRAINT app_profiles_appid_valid CHECK (
+        appid = lower(btrim(appid))
+        AND appid ~ '^[a-z0-9][a-z0-9._-]{1,99}$'
+    ),
+    CONSTRAINT app_profiles_name_valid CHECK (
+        name = btrim(name)
+        AND char_length(name) BETWEEN 1 AND 120
+        AND name !~ '[[:cntrl:]]'
+    ),
+    CONSTRAINT app_profiles_icon_url_valid CHECK (
+        icon_url IS NULL OR (
+            icon_url = btrim(icon_url)
+            AND char_length(icon_url) BETWEEN 9 AND 2048
+            AND icon_url ~ '^https://[^[:space:]]+$'
+        )
+    ),
+    CONSTRAINT app_profiles_support_url_valid CHECK (
+        support_url IS NULL OR (
+            support_url = btrim(support_url)
+            AND char_length(support_url) BETWEEN 9 AND 2048
+            AND support_url ~ '^https://[^[:space:]]+$'
+        )
+    )
+);
+
+INSERT INTO app_profiles (appid, name, icon_url)
+VALUES (
+    'com.vozgymxl.fitness.app',
+    'VozGymXL',
+    'https://vozgymxl.com/assets/favicon.png'
+)
+ON CONFLICT (appid) DO NOTHING;
+
+-- ---------------------------------------------------------------------------
+-- Catalogo comercial comprable por aplicacion y tienda
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS app_store_plans (
+    id           bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    appid        text        NOT NULL,
+    store        text        NOT NULL,
+    plan_code    text        NOT NULL,
+    product_id   text        NOT NULL,
+    base_plan_id text        NOT NULL DEFAULT '',
+    sort_order   integer     NOT NULL DEFAULT 10,
+    active       boolean     NOT NULL DEFAULT true,
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    updated_at   timestamptz NOT NULL DEFAULT now(),
+
+    CONSTRAINT app_store_plans_identity_key UNIQUE (
+        appid, store, plan_code
+    ),
+    CONSTRAINT app_store_plans_product_key UNIQUE (
+        appid, store, product_id, base_plan_id
+    ),
+    CONSTRAINT app_store_plans_appid_valid CHECK (
+        appid = lower(btrim(appid))
+        AND appid ~ '^[a-z0-9][a-z0-9._-]{1,99}$'
+    ),
+    CONSTRAINT app_store_plans_store_valid CHECK (
+        store IN ('google_play', 'app_store')
+    ),
+    CONSTRAINT app_store_plans_code_valid CHECK (
+        plan_code IN ('monthly', 'annual', 'lifetime')
+    ),
+    CONSTRAINT app_store_plans_product_length CHECK (
+        char_length(product_id) BETWEEN 1 AND 200
+    ),
+    CONSTRAINT app_store_plans_base_plan_length CHECK (
+        char_length(base_plan_id) <= 80
+    ),
+    CONSTRAINT app_store_plans_offer_shape CHECK (
+        (
+            store = 'google_play'
+            AND plan_code IN ('monthly', 'annual')
+            AND char_length(base_plan_id) BETWEEN 1 AND 80
+        )
+        OR (
+            (store = 'app_store' OR plan_code = 'lifetime')
+            AND base_plan_id = ''
+        )
+    ),
+    CONSTRAINT app_store_plans_sort_order_valid CHECK (
+        sort_order BETWEEN 0 AND 10000
+    )
+);
+
+CREATE INDEX IF NOT EXISTS app_store_plans_catalog_idx
+    ON app_store_plans (appid, store, active, sort_order, plan_code);
+
+INSERT INTO app_store_plans (
+    appid, store, plan_code, product_id, base_plan_id, sort_order
+)
+VALUES
+    ('com.vozgymxl.fitness.app', 'google_play', 'monthly', 'vozgymxl_premium', 'monthly', 10),
+    ('com.vozgymxl.fitness.app', 'google_play', 'annual', 'vozgymxl_premium', 'annual', 20),
+    ('com.vozgymxl.fitness.app', 'google_play', 'lifetime', 'vozgymxl_lifetime', '', 30),
+    ('com.vozgymxl.fitness.app', 'app_store', 'monthly', 'vozgymxl_monthly', '', 10),
+    ('com.vozgymxl.fitness.app', 'app_store', 'annual', 'vozgymxl_annual', '', 20),
+    ('com.vozgymxl.fitness.app', 'app_store', 'lifetime', 'vozgymxl_lifetime', '', 30)
+ON CONFLICT (appid, store, plan_code) DO NOTHING;
+
+-- ---------------------------------------------------------------------------
+-- Historial idempotente de eventos de pago
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS app_payment_events (
+    id                      bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    appid                   text        NOT NULL,
+    email                   text        NOT NULL,
+    store_purchase_id       uuid,
+    event_id                text        NOT NULL,
+    provider                text        NOT NULL,
+    provider_transaction_id text        NOT NULL,
+    product_id              text        NOT NULL DEFAULT '',
+    entitlement_type        text        NOT NULL,
+    status                  text        NOT NULL,
+    occurred_at             timestamptz NOT NULL,
+    period_start            timestamptz,
+    period_end              timestamptz,
+    grace_until             timestamptz,
+    provider_status         text        NOT NULL DEFAULT '',
+    environment             text        NOT NULL DEFAULT 'production',
+    original_transaction_id text        NOT NULL DEFAULT '',
+    base_plan_id            text        NOT NULL DEFAULT '',
+    auto_renewing           boolean     NOT NULL DEFAULT false,
+    restored                boolean     NOT NULL DEFAULT false,
+    linked_transaction_id   text        NOT NULL DEFAULT '',
+    created_at              timestamptz NOT NULL DEFAULT now(),
+
+    CONSTRAINT app_payment_events_event_key UNIQUE (appid, email, event_id),
+    CONSTRAINT app_payment_events_appid_valid CHECK (
+        appid = lower(btrim(appid))
+        AND appid ~ '^[a-z0-9][a-z0-9._-]{1,99}$'
+    ),
+    CONSTRAINT app_payment_events_email_normalized CHECK (
+        email = lower(btrim(email))
+        AND position('@' IN email) > 1
+        AND length(email) <= 254
+    ),
+    CONSTRAINT app_payment_events_event_length CHECK (
+        char_length(event_id) BETWEEN 1 AND 160
+    ),
+    CONSTRAINT app_payment_events_provider_valid CHECK (
+        provider IN ('legacy', 'manual', 'google_play', 'app_store')
+    ),
+    CONSTRAINT app_payment_events_transaction_length CHECK (
+        char_length(provider_transaction_id) BETWEEN 1 AND 255
+    ),
+    CONSTRAINT app_payment_events_product_length CHECK (char_length(product_id) <= 200),
+    CONSTRAINT app_payment_events_type_valid CHECK (
+        entitlement_type IN ('monthly', 'annual', 'lifetime')
+    ),
+    CONSTRAINT app_payment_events_status_valid CHECK (
+        status IN (
+            'pending', 'active', 'grace', 'billing_retry', 'on_hold',
+            'paused', 'expired', 'cancelled', 'refunded', 'revoked', 'failed'
+        )
+    ),
+    CONSTRAINT app_payment_events_period_order CHECK (
+        period_start IS NULL OR period_end IS NULL OR period_start <= period_end
+    ),
+    CONSTRAINT app_payment_events_grace_order CHECK (
+        grace_until IS NULL OR period_end IS NULL OR grace_until >= period_end
+    ),
+    CONSTRAINT app_payment_events_legacy_lifetime CHECK (
+        provider <> 'legacy' OR entitlement_type = 'lifetime'
+    ),
+    CONSTRAINT app_payment_events_provider_status_length CHECK (
+        char_length(provider_status) <= 80
+    ),
+    CONSTRAINT app_payment_events_environment_valid CHECK (
+        environment IN ('production', 'sandbox')
+    ),
+    CONSTRAINT app_payment_events_original_transaction_length CHECK (
+        char_length(original_transaction_id) <= 255
+    ),
+    CONSTRAINT app_payment_events_base_plan_length CHECK (
+        char_length(base_plan_id) <= 80
+    ),
+    CONSTRAINT app_payment_events_linked_transaction_length CHECK (
+        char_length(linked_transaction_id) <= 255
+    )
+);
+
+CREATE INDEX IF NOT EXISTS app_payment_events_user_time_idx
+    ON app_payment_events (appid, email, occurred_at DESC);
+
+CREATE INDEX IF NOT EXISTS app_payment_events_store_purchase_idx
+    ON app_payment_events (store_purchase_id)
+    WHERE store_purchase_id IS NOT NULL;
+
+-- ---------------------------------------------------------------------------
+-- Actividad y cuota gratuita
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS app_workout_events (
+    id           bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    appid        text        NOT NULL,
+    email        text        NOT NULL,
+    plan_id      text        NOT NULL,
+    completed_at timestamptz NOT NULL,
+    created_at   timestamptz NOT NULL DEFAULT now(),
+
+    CONSTRAINT app_workout_events_identity_key UNIQUE (
+        appid, email, plan_id, completed_at
+    ),
+    CONSTRAINT app_workout_events_appid_valid CHECK (
+        appid = lower(btrim(appid))
+        AND appid ~ '^[a-z0-9][a-z0-9._-]{1,99}$'
+    ),
+    CONSTRAINT app_workout_events_email_normalized CHECK (
+        email = lower(btrim(email))
+        AND position('@' IN email) > 1
+        AND length(email) <= 254
+    ),
+    CONSTRAINT app_workout_events_plan_length CHECK (
+        char_length(plan_id) BETWEEN 1 AND 160
+    )
+);
+
+CREATE INDEX IF NOT EXISTS app_workout_events_user_time_idx
+    ON app_workout_events (appid, email, completed_at DESC);
+
+CREATE INDEX IF NOT EXISTS app_workout_events_account_idx
+    ON app_workout_events (appid, email);
+
+-- ---------------------------------------------------------------------------
+-- Cuentas comerciales y compras canonicas
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS app_billing_accounts (
+    id            uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    appid         text        NOT NULL,
+    provider      text        NOT NULL CHECK (provider IN ('google_play', 'app_store')),
+    primary_email text,
+    created_at    timestamptz NOT NULL DEFAULT now(),
+    updated_at    timestamptz NOT NULL DEFAULT now(),
+
+    CONSTRAINT app_billing_accounts_appid_valid CHECK (
+        appid = lower(btrim(appid))
+        AND appid ~ '^[a-z0-9][a-z0-9._-]{1,99}$'
+    ),
+    CONSTRAINT app_billing_accounts_email_normalized CHECK (
+        primary_email IS NULL
+        OR (
+            primary_email = lower(btrim(primary_email))
+            AND position('@' IN primary_email) > 1
+            AND length(primary_email) <= 254
+        )
+    )
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS app_billing_accounts_primary_email_key
+    ON app_billing_accounts (appid, provider, primary_email)
+    WHERE primary_email IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS app_billing_account_users (
+    billing_account_id uuid        NOT NULL REFERENCES app_billing_accounts (id) ON DELETE CASCADE,
+    appid              text        NOT NULL,
+    email              text        NOT NULL,
+    provider           text        NOT NULL CHECK (provider IN ('google_play', 'app_store')),
+    created_at         timestamptz NOT NULL DEFAULT now(),
+    revoked_at         timestamptz,
+
+    PRIMARY KEY (billing_account_id, appid, email, provider),
+    CONSTRAINT app_billing_account_users_email_normalized CHECK (
+        email = lower(btrim(email))
+        AND position('@' IN email) > 1
+        AND length(email) <= 254
+    )
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS app_billing_account_users_active_key
+    ON app_billing_account_users (appid, email, provider)
+    WHERE revoked_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS app_store_purchases (
+    id                      uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    billing_account_id      uuid        REFERENCES app_billing_accounts (id) ON DELETE SET NULL,
+    appid                   text        NOT NULL,
+    provider                text        NOT NULL CHECK (provider IN ('google_play', 'app_store')),
+    environment             text        NOT NULL CHECK (environment IN ('production', 'sandbox')),
+    entitlement_type        text        NOT NULL CHECK (
+        entitlement_type IN ('monthly', 'annual', 'lifetime')
+    ),
+    status                  text        NOT NULL CHECK (
+        status IN (
+            'pending', 'active', 'grace', 'billing_retry', 'on_hold',
+            'paused', 'expired', 'cancelled', 'refunded', 'revoked', 'failed'
+        )
+    ),
+    product_id              text        NOT NULL DEFAULT '',
+    provider_reference      text        NOT NULL DEFAULT '',
+    original_transaction_id text        NOT NULL DEFAULT '',
+    active_until            timestamptz,
+    grace_until             timestamptz,
+    provider_status         text        NOT NULL DEFAULT '',
+    base_plan_id            text        NOT NULL DEFAULT '',
+    auto_renewing           boolean     NOT NULL DEFAULT false,
+    last_event_at           timestamptz NOT NULL,
+    created_at              timestamptz NOT NULL DEFAULT now(),
+    updated_at              timestamptz NOT NULL DEFAULT now(),
+
+    CONSTRAINT app_store_purchases_appid_valid CHECK (
+        appid = lower(btrim(appid))
+        AND appid ~ '^[a-z0-9][a-z0-9._-]{1,99}$'
+    )
+);
+
+CREATE INDEX IF NOT EXISTS app_store_purchases_account_idx
+    ON app_store_purchases (billing_account_id, appid, provider);
+
+CREATE TABLE IF NOT EXISTS app_store_purchase_identifiers (
+    appid             text        NOT NULL,
+    provider          text        NOT NULL CHECK (provider IN ('google_play', 'app_store')),
+    environment       text        NOT NULL CHECK (environment IN ('production', 'sandbox')),
+    identifier_kind   text        NOT NULL CHECK (
+        identifier_kind IN (
+            'apple_original_transaction_id', 'google_purchase_token'
+        )
+    ),
+    identifier_value  text        NOT NULL,
+    store_purchase_id uuid        NOT NULL REFERENCES app_store_purchases (id) ON DELETE CASCADE,
+    created_at        timestamptz NOT NULL DEFAULT now(),
+
+    PRIMARY KEY (
+        appid, provider, environment, identifier_kind, identifier_value
+    )
+);
+
+CREATE INDEX IF NOT EXISTS app_store_purchase_identifiers_purchase_idx
+    ON app_store_purchase_identifiers (store_purchase_id);
+
+-- ---------------------------------------------------------------------------
+-- Movimientos visibles de facturacion
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS app_billing_movements (
+    id                      bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    appid                   text        NOT NULL,
+    email                   text        NOT NULL,
+    store_purchase_id       uuid,
+    payment_event_id        text        NOT NULL,
+    action                  text        NOT NULL,
+    entitlement_type        text        NOT NULL,
+    amount_minor            bigint,
+    currency                text,
+    provider                text        NOT NULL,
+    provider_transaction_id text        NOT NULL,
+    original_transaction_id text        NOT NULL DEFAULT '',
+    product_id              text        NOT NULL DEFAULT '',
+    purchased_at            timestamptz NOT NULL,
+    period_start            timestamptz,
+    period_end              timestamptz,
+    environment             text        NOT NULL DEFAULT 'production',
+    language                char(2)     NOT NULL,
+    restored                boolean     NOT NULL DEFAULT false,
+    created_at              timestamptz NOT NULL DEFAULT now(),
+
+    CONSTRAINT app_billing_movements_key UNIQUE (
+        appid, email, provider, environment, provider_transaction_id, action
+    ),
+    CONSTRAINT app_billing_movements_action_valid CHECK (
+        action IN (
+            'purchase', 'renewal', 'cancellation', 'refund', 'grace',
+            'restored', 'pending', 'billing_retry', 'on_hold', 'paused',
+            'expired', 'failed'
+        )
+    ),
+    CONSTRAINT app_billing_movements_type_valid CHECK (
+        entitlement_type IN ('monthly', 'annual', 'lifetime')
+    ),
+    CONSTRAINT app_billing_movements_amount_valid CHECK (amount_minor >= 0),
+    CONSTRAINT app_billing_movements_provider_valid CHECK (
+        provider IN ('google_play', 'app_store')
+    ),
+    CONSTRAINT app_billing_movements_environment_valid CHECK (
+        environment IN ('production', 'sandbox')
+    ),
+    CONSTRAINT app_billing_movements_language_valid CHECK (
+        language IN (
+            'en', 'es', 'pt', 'it', 'ru', 'zh', 'ko', 'ja', 'fr', 'de',
+            'tr', 'hi', 'ar', 'bn', 'id', 'ur', 'vi', 'nl', 'pl', 'uk'
+        )
+    )
+);
+
+CREATE INDEX IF NOT EXISTS app_billing_movements_user_time_idx
+    ON app_billing_movements (appid, email, purchased_at DESC, id DESC);
+
+CREATE INDEX IF NOT EXISTS app_billing_movements_store_purchase_idx
+    ON app_billing_movements (store_purchase_id, purchased_at DESC, id DESC)
+    WHERE store_purchase_id IS NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS app_billing_movements_store_key
+    ON app_billing_movements (
+        store_purchase_id, provider, environment,
+        provider_transaction_id, action
+    )
+    WHERE store_purchase_id IS NOT NULL;
+
+-- ---------------------------------------------------------------------------
+-- Notificaciones de tienda que aun no tienen una cuenta vinculada
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS app_unclaimed_store_events (
+    id                      bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    provider                text        NOT NULL CHECK (provider IN ('google_play', 'app_store')),
+    environment             text        NOT NULL CHECK (environment IN ('production', 'sandbox')),
+    event_id                text        NOT NULL,
+    transaction_key         text        NOT NULL,
+    provider_transaction_id text        NOT NULL,
+    product_id              text        NOT NULL DEFAULT '',
+    base_plan_id            text        NOT NULL DEFAULT '',
+    entitlement_type        text        NOT NULL CHECK (
+        entitlement_type IN ('monthly', 'annual', 'lifetime')
+    ),
+    status                  text        NOT NULL CHECK (
+        status IN (
+            'pending', 'active', 'grace', 'billing_retry', 'on_hold',
+            'paused', 'expired', 'cancelled', 'refunded', 'revoked', 'failed'
+        )
+    ),
+    provider_status         text        NOT NULL DEFAULT '',
+    provider_subtype        text        NOT NULL DEFAULT '',
+    occurred_at             timestamptz NOT NULL,
+    period_start            timestamptz,
+    period_end              timestamptz,
+    grace_until             timestamptz,
+    auto_renewing           boolean     NOT NULL DEFAULT false,
+    restored                boolean     NOT NULL DEFAULT false,
+    amount_minor            bigint,
+    currency                text,
+    claimed_appid           text,
+    claimed_email           text,
+    claimed_at              timestamptz,
+    created_at              timestamptz NOT NULL DEFAULT now(),
+    updated_at              timestamptz NOT NULL DEFAULT now(),
+
+    CONSTRAINT app_unclaimed_store_events_provider_event_key UNIQUE (
+        provider, event_id
+    )
+);
+
+CREATE INDEX IF NOT EXISTS app_unclaimed_store_events_transaction_idx
+    ON app_unclaimed_store_events (
+        provider, environment, transaction_key, occurred_at
+    );
+
+CREATE INDEX IF NOT EXISTS app_unclaimed_store_events_claimed_idx
+    ON app_unclaimed_store_events (claimed_at);
+
+-- ---------------------------------------------------------------------------
+-- Seguridad, enrolamiento, dispositivos y sesiones
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS app_code_request_limits (
+    appid             text        NOT NULL,
+    email             text        NOT NULL,
+    window_started_at timestamptz NOT NULL,
+    request_count     integer     NOT NULL DEFAULT 0,
+    blocked_until     timestamptz,
+    updated_at        timestamptz NOT NULL DEFAULT now(),
+
+    PRIMARY KEY (appid, email),
+    CONSTRAINT app_code_request_limits_appid_valid CHECK (
+        appid = lower(btrim(appid))
+        AND appid ~ '^[a-z0-9][a-z0-9._-]{1,99}$'
+    ),
+    CONSTRAINT app_code_request_limits_email_normalized CHECK (
+        email = lower(btrim(email))
+        AND position('@' IN email) > 1
+        AND length(email) <= 254
+    ),
+    CONSTRAINT app_code_request_limits_count_valid CHECK (request_count >= 0)
+);
+
+CREATE TABLE IF NOT EXISTS app_enrollment_tickets (
+    id              text        PRIMARY KEY,
+    user_id         uuid        NOT NULL REFERENCES app_users (id) ON DELETE CASCADE,
+    appid           text        NOT NULL,
+    email           text        NOT NULL,
+    token_hash      text        NOT NULL UNIQUE,
+    installation_id text        NOT NULL,
+    platform        text        NOT NULL,
+    app_version     text        NOT NULL DEFAULT '',
+    expires_at      timestamptz NOT NULL,
+    consumed_at     timestamptz,
+    created_at      timestamptz NOT NULL DEFAULT now(),
+
+    CONSTRAINT app_enrollment_tickets_appid_valid CHECK (
+        appid = lower(btrim(appid))
+        AND appid ~ '^[a-z0-9][a-z0-9._-]{1,99}$'
+    ),
+    CONSTRAINT app_enrollment_tickets_email_normalized CHECK (
+        email = lower(btrim(email))
+        AND position('@' IN email) > 1
+        AND length(email) <= 254
+    ),
+    CONSTRAINT app_enrollment_tickets_installation_format CHECK (
+        installation_id = ''
+        OR installation_id ~ '^[A-Za-z0-9._:-]{8,128}$'
+    ),
+    CONSTRAINT app_enrollment_tickets_platform_valid CHECK (
+        platform = '' OR platform IN ('android', 'ios')
+    ),
+    CONSTRAINT app_enrollment_tickets_version_length CHECK (
+        char_length(app_version) <= 50
+    )
+);
+
+CREATE INDEX IF NOT EXISTS app_enrollment_tickets_user_idx
+    ON app_enrollment_tickets (user_id, consumed_at, expires_at);
+
+CREATE TABLE IF NOT EXISTS app_devices (
+    id                 text        PRIMARY KEY,
+    user_id            uuid        NOT NULL REFERENCES app_users (id) ON DELETE CASCADE,
+    appid              text        NOT NULL,
+    email              text        NOT NULL,
+    installation_id    text        NOT NULL,
+    platform           text        NOT NULL,
+    app_version        text        NOT NULL DEFAULT '',
+    device_name        text,
+    manufacturer       text,
+    brand              text,
+    model              text,
+    hardware           text,
+    system_name        text,
+    system_version     text,
+    is_physical_device boolean,
+    created_at         timestamptz NOT NULL DEFAULT now(),
+    last_seen_at       timestamptz NOT NULL DEFAULT now(),
+    revoked_at         timestamptz,
+
+    CONSTRAINT app_devices_installation_key UNIQUE (appid, installation_id),
+    CONSTRAINT app_devices_appid_valid CHECK (
+        appid = lower(btrim(appid))
+        AND appid ~ '^[a-z0-9][a-z0-9._-]{1,99}$'
+    ),
+    CONSTRAINT app_devices_email_normalized CHECK (
+        email = lower(btrim(email))
+        AND position('@' IN email) > 1
+        AND length(email) <= 254
+    ),
+    CONSTRAINT app_devices_installation_format CHECK (
+        installation_id ~ '^[A-Za-z0-9._:-]{8,128}$'
+    ),
+    CONSTRAINT app_devices_platform_valid CHECK (platform IN ('android', 'ios')),
+    CONSTRAINT app_devices_version_length CHECK (char_length(app_version) <= 50),
+    CONSTRAINT app_devices_device_name_length CHECK (
+        device_name IS NULL OR char_length(device_name) <= 120
+    ),
+    CONSTRAINT app_devices_manufacturer_length CHECK (
+        manufacturer IS NULL OR char_length(manufacturer) <= 80
+    ),
+    CONSTRAINT app_devices_brand_length CHECK (
+        brand IS NULL OR char_length(brand) <= 80
+    ),
+    CONSTRAINT app_devices_model_length CHECK (
+        model IS NULL OR char_length(model) <= 120
+    ),
+    CONSTRAINT app_devices_hardware_length CHECK (
+        hardware IS NULL OR char_length(hardware) <= 120
+    ),
+    CONSTRAINT app_devices_system_name_length CHECK (
+        system_name IS NULL OR char_length(system_name) <= 40
+    ),
+    CONSTRAINT app_devices_system_version_length CHECK (
+        system_version IS NULL OR char_length(system_version) <= 80
+    )
+);
+
+CREATE INDEX IF NOT EXISTS app_devices_user_idx
+    ON app_devices (user_id, revoked_at);
+
+CREATE TABLE IF NOT EXISTS app_refresh_tokens (
+    id         text        PRIMARY KEY,
+    device_id  text        NOT NULL REFERENCES app_devices (id) ON DELETE CASCADE,
+    token_hash text        NOT NULL UNIQUE,
+    expires_at timestamptz NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    revoked_at timestamptz
+);
+
+CREATE INDEX IF NOT EXISTS app_refresh_tokens_device_idx
+    ON app_refresh_tokens (device_id, revoked_at, expires_at);
+
+COMMIT;
