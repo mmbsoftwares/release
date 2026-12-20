@@ -32,6 +32,12 @@ VALUES
     ('manena.s.rey.cl@gmail.com'),
     ('martin.santiago.55555@gmail.com'),
     ('martin.maldonado.sco@gmail.com'),
+    ('sandbox@envioxl.con'),
+    ('martin.maldonado.s.cl@gmail.com'),
+    ('mmaldonado@mmbsoftwaresl.com'),
+    ('mmaldonando@mmbsoftwares.com'),
+    ('demo@vozgymxl.com'),
+    ('contacto@envioxl.com'),
     ('martin.maldonado.77777@gmail.com')
 ON CONFLICT (email) DO NOTHING;
 
