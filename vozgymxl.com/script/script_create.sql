@@ -237,15 +237,18 @@ CREATE INDEX IF NOT EXISTS app_entitlements_store_purchase_idx
     WHERE store_purchase_id IS NOT NULL;
 
 -- ---------------------------------------------------------------------------
--- Perfiles publicos de aplicacion usados en los correos
+-- Perfiles publicos de aplicacion y cuentas de servicio Firebase
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS app_profiles (
-    appid       text        PRIMARY KEY,
-    name        text        NOT NULL,
-    icon_url    text,
-    support_url text,
-    created_at  timestamptz NOT NULL DEFAULT now(),
-    updated_at  timestamptz NOT NULL DEFAULT now(),
+    appid                     text        PRIMARY KEY,
+    name                      text        NOT NULL,
+    icon_url                  text,
+    support_url               text,
+    app_store_id              text,
+    android_app_id            text,
+    firebase_service_accounts jsonb       DEFAULT NULL,
+    created_at                timestamptz NOT NULL DEFAULT now(),
+    updated_at                timestamptz NOT NULL DEFAULT now(),
 
     CONSTRAINT app_profiles_appid_valid CHECK (
         appid = lower(btrim(appid))
@@ -269,16 +272,329 @@ CREATE TABLE IF NOT EXISTS app_profiles (
             AND char_length(support_url) BETWEEN 9 AND 2048
             AND support_url ~ '^https://[^[:space:]]+$'
         )
+    ),
+    CONSTRAINT app_profiles_app_store_id_valid CHECK (
+        app_store_id IS NULL OR (
+            app_store_id = btrim(app_store_id)
+            AND app_store_id ~ '^[0-9]{1,20}$'
+        )
+    ),
+    CONSTRAINT app_profiles_android_app_id_valid CHECK (
+        android_app_id IS NULL OR (
+            android_app_id = lower(btrim(android_app_id))
+            AND android_app_id ~ '^[a-z0-9][a-z0-9._-]{1,99}$'
+        )
     )
 );
 
-INSERT INTO app_profiles (appid, name, icon_url)
+INSERT INTO app_profiles (
+    appid,
+    name,
+    icon_url,
+    app_store_id,
+    android_app_id
+)
 VALUES (
     'com.vozgymxl.fitness.app',
     'VozGymXL',
-    'https://vozgymxl.com/assets/favicon.png'
+    'https://vozgymxl.com/assets/favicon.png',
+    '6816765214',
+    'com.vozgymxl.fitness.app'
 )
 ON CONFLICT (appid) DO NOTHING;
+
+-- ---------------------------------------------------------------------------
+-- Temas FCM por aplicacion, idioma y plataforma
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS app_push_topics (
+    appid       text        NOT NULL REFERENCES app_profiles (appid) ON DELETE CASCADE,
+    language    text        NOT NULL,
+    platform    text        NOT NULL,
+    topic_code  text        NOT NULL,
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    updated_at  timestamptz NOT NULL DEFAULT now(),
+
+    PRIMARY KEY (appid, language, platform),
+    CONSTRAINT app_push_topics_topic_key UNIQUE (appid, topic_code),
+    CONSTRAINT app_push_topics_appid_valid CHECK (
+        appid = lower(btrim(appid))
+        AND appid ~ '^[a-z0-9][a-z0-9._-]{1,99}$'
+    ),
+    CONSTRAINT app_push_topics_language_valid CHECK (
+        language = lower(btrim(language))
+        AND language ~ '^[a-z]{2}$'
+    ),
+    CONSTRAINT app_push_topics_platform_valid CHECK (
+        platform IN ('all', 'android', 'ios')
+    ),
+    CONSTRAINT app_push_topics_code_valid CHECK (
+        topic_code = lower(btrim(topic_code))
+        AND topic_code ~ '^[a-z0-9][a-z0-9._-]{1,199}$'
+    )
+);
+
+INSERT INTO app_push_topics (appid, language, platform, topic_code)
+VALUES
+    ('com.vozgymxl.fitness.app', 'es', 'all', 'vozgymxl_global_es'),
+    ('com.vozgymxl.fitness.app', 'es', 'android', 'vozgymxl_global_es_android'),
+    ('com.vozgymxl.fitness.app', 'es', 'ios', 'vozgymxl_global_es_ios'),
+    ('com.vozgymxl.fitness.app', 'en', 'all', 'vozgymxl_global_en'),
+    ('com.vozgymxl.fitness.app', 'en', 'android', 'vozgymxl_global_en_android'),
+    ('com.vozgymxl.fitness.app', 'en', 'ios', 'vozgymxl_global_en_ios'),
+    ('com.vozgymxl.fitness.app', 'pt', 'all', 'vozgymxl_global_pt'),
+    ('com.vozgymxl.fitness.app', 'pt', 'android', 'vozgymxl_global_pt_android'),
+    ('com.vozgymxl.fitness.app', 'pt', 'ios', 'vozgymxl_global_pt_ios'),
+    ('com.vozgymxl.fitness.app', 'it', 'all', 'vozgymxl_global_it'),
+    ('com.vozgymxl.fitness.app', 'it', 'android', 'vozgymxl_global_it_android'),
+    ('com.vozgymxl.fitness.app', 'it', 'ios', 'vozgymxl_global_it_ios'),
+    ('com.vozgymxl.fitness.app', 'fr', 'all', 'vozgymxl_global_fr'),
+    ('com.vozgymxl.fitness.app', 'fr', 'android', 'vozgymxl_global_fr_android'),
+    ('com.vozgymxl.fitness.app', 'fr', 'ios', 'vozgymxl_global_fr_ios'),
+    ('com.vozgymxl.fitness.app', 'de', 'all', 'vozgymxl_global_de'),
+    ('com.vozgymxl.fitness.app', 'de', 'android', 'vozgymxl_global_de_android'),
+    ('com.vozgymxl.fitness.app', 'de', 'ios', 'vozgymxl_global_de_ios'),
+    ('com.vozgymxl.fitness.app', 'ru', 'all', 'vozgymxl_global_ru'),
+    ('com.vozgymxl.fitness.app', 'ru', 'android', 'vozgymxl_global_ru_android'),
+    ('com.vozgymxl.fitness.app', 'ru', 'ios', 'vozgymxl_global_ru_ios'),
+    ('com.vozgymxl.fitness.app', 'uk', 'all', 'vozgymxl_global_uk'),
+    ('com.vozgymxl.fitness.app', 'uk', 'android', 'vozgymxl_global_uk_android'),
+    ('com.vozgymxl.fitness.app', 'uk', 'ios', 'vozgymxl_global_uk_ios'),
+    ('com.vozgymxl.fitness.app', 'pl', 'all', 'vozgymxl_global_pl'),
+    ('com.vozgymxl.fitness.app', 'pl', 'android', 'vozgymxl_global_pl_android'),
+    ('com.vozgymxl.fitness.app', 'pl', 'ios', 'vozgymxl_global_pl_ios'),
+    ('com.vozgymxl.fitness.app', 'nl', 'all', 'vozgymxl_global_nl'),
+    ('com.vozgymxl.fitness.app', 'nl', 'android', 'vozgymxl_global_nl_android'),
+    ('com.vozgymxl.fitness.app', 'nl', 'ios', 'vozgymxl_global_nl_ios'),
+    ('com.vozgymxl.fitness.app', 'tr', 'all', 'vozgymxl_global_tr'),
+    ('com.vozgymxl.fitness.app', 'tr', 'android', 'vozgymxl_global_tr_android'),
+    ('com.vozgymxl.fitness.app', 'tr', 'ios', 'vozgymxl_global_tr_ios'),
+    ('com.vozgymxl.fitness.app', 'id', 'all', 'vozgymxl_global_id'),
+    ('com.vozgymxl.fitness.app', 'id', 'android', 'vozgymxl_global_id_android'),
+    ('com.vozgymxl.fitness.app', 'id', 'ios', 'vozgymxl_global_id_ios'),
+    ('com.vozgymxl.fitness.app', 'vi', 'all', 'vozgymxl_global_vi'),
+    ('com.vozgymxl.fitness.app', 'vi', 'android', 'vozgymxl_global_vi_android'),
+    ('com.vozgymxl.fitness.app', 'vi', 'ios', 'vozgymxl_global_vi_ios'),
+    ('com.vozgymxl.fitness.app', 'ar', 'all', 'vozgymxl_global_ar'),
+    ('com.vozgymxl.fitness.app', 'ar', 'android', 'vozgymxl_global_ar_android'),
+    ('com.vozgymxl.fitness.app', 'ar', 'ios', 'vozgymxl_global_ar_ios'),
+    ('com.vozgymxl.fitness.app', 'bn', 'all', 'vozgymxl_global_bn'),
+    ('com.vozgymxl.fitness.app', 'bn', 'android', 'vozgymxl_global_bn_android'),
+    ('com.vozgymxl.fitness.app', 'bn', 'ios', 'vozgymxl_global_bn_ios'),
+    ('com.vozgymxl.fitness.app', 'hi', 'all', 'vozgymxl_global_hi'),
+    ('com.vozgymxl.fitness.app', 'hi', 'android', 'vozgymxl_global_hi_android'),
+    ('com.vozgymxl.fitness.app', 'hi', 'ios', 'vozgymxl_global_hi_ios'),
+    ('com.vozgymxl.fitness.app', 'ja', 'all', 'vozgymxl_global_ja'),
+    ('com.vozgymxl.fitness.app', 'ja', 'android', 'vozgymxl_global_ja_android'),
+    ('com.vozgymxl.fitness.app', 'ja', 'ios', 'vozgymxl_global_ja_ios'),
+    ('com.vozgymxl.fitness.app', 'ko', 'all', 'vozgymxl_global_ko'),
+    ('com.vozgymxl.fitness.app', 'ko', 'android', 'vozgymxl_global_ko_android'),
+    ('com.vozgymxl.fitness.app', 'ko', 'ios', 'vozgymxl_global_ko_ios'),
+    ('com.vozgymxl.fitness.app', 'ur', 'all', 'vozgymxl_global_ur'),
+    ('com.vozgymxl.fitness.app', 'ur', 'android', 'vozgymxl_global_ur_android'),
+    ('com.vozgymxl.fitness.app', 'ur', 'ios', 'vozgymxl_global_ur_ios'),
+    ('com.vozgymxl.fitness.app', 'zh', 'all', 'vozgymxl_global_zh'),
+    ('com.vozgymxl.fitness.app', 'zh', 'android', 'vozgymxl_global_zh_android'),
+    ('com.vozgymxl.fitness.app', 'zh', 'ios', 'vozgymxl_global_zh_ios')
+ON CONFLICT (appid, language, platform) DO NOTHING;
+
+-- ---------------------------------------------------------------------------
+-- Atencion al cliente
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS app_support_ticket_categories (
+    code       text        NOT NULL,
+    language   char(2)     NOT NULL,
+    name       text        NOT NULL,
+    sort_order integer     NOT NULL DEFAULT 10,
+    active     boolean     NOT NULL DEFAULT true,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+
+    PRIMARY KEY (code, language),
+    CONSTRAINT app_support_ticket_categories_code_valid CHECK (
+        code = lower(btrim(code))
+        AND code ~ '^[a-z][a-z0-9_]{1,49}$'
+    ),
+    CONSTRAINT app_support_ticket_categories_language_valid CHECK (
+        language IN (
+            'en', 'es', 'pt', 'it', 'ru', 'zh', 'ko', 'ja', 'fr', 'de',
+            'tr', 'hi', 'ar', 'bn', 'id', 'ur', 'vi', 'nl', 'pl', 'uk'
+        )
+    ),
+    CONSTRAINT app_support_ticket_categories_name_valid CHECK (
+        name = btrim(name)
+        AND char_length(name) BETWEEN 1 AND 120
+        AND name !~ '[[:cntrl:]]'
+    ),
+    CONSTRAINT app_support_ticket_categories_sort_order_valid CHECK (
+        sort_order BETWEEN 0 AND 10000
+    )
+);
+
+INSERT INTO app_support_ticket_categories (code, language, name, sort_order)
+VALUES
+    ('consultation_suggestion', 'es', 'Consulta - Sugerencia', 10),
+    ('complaint_failure_report', 'es', 'Reclamo - Reportar Falla', 20),
+    ('billing_subscription', 'es', 'Pago y compras en la APP', 30),
+    ('consultation_suggestion', 'en', 'Consultation - Suggestion', 10),
+    ('complaint_failure_report', 'en', 'Complaint - Report Failure', 20),
+    ('billing_subscription', 'en', 'Payment and purchases in the APP', 30),
+    ('consultation_suggestion', 'pt', 'Consulta - Sugestão', 10),
+    ('complaint_failure_report', 'pt', 'Reclamação - Reportar Falha', 20),
+    ('billing_subscription', 'pt', 'Pagamento e compras no APP', 30),
+    ('consultation_suggestion', 'it', 'Consultazione - Suggerimento', 10),
+    ('complaint_failure_report', 'it', 'Reclamo - Segnalare un guasto', 20),
+    ('billing_subscription', 'it', 'Pagamenti e acquisti nell''APP', 30),
+    ('consultation_suggestion', 'fr', 'Consultation - Suggestion', 10),
+    ('complaint_failure_report', 'fr', 'Réclamation - Signaler une panne', 20),
+    ('billing_subscription', 'fr', 'Paiement et achats dans l’APP', 30),
+    ('consultation_suggestion', 'de', 'Anfrage - Vorschlag', 10),
+    ('complaint_failure_report', 'de', 'Beschwerde - Fehler melden', 20),
+    ('billing_subscription', 'de', 'Zahlung und Käufe in der APP', 30),
+    ('consultation_suggestion', 'ru', 'Консультация - Пожелание', 10),
+    ('complaint_failure_report', 'ru', 'Жалоба - Сообщить о сбое', 20),
+    ('billing_subscription', 'ru', 'Оплата и покупки в приложении', 30),
+    ('consultation_suggestion', 'uk', 'Консультація - Пропозиція', 10),
+    ('complaint_failure_report', 'uk', 'Скарга - Повідомити про збій', 20),
+    ('billing_subscription', 'uk', 'Оплата та покупки в застосунку', 30),
+    ('consultation_suggestion', 'pl', 'Konsultacja - Sugestia', 10),
+    ('complaint_failure_report', 'pl', 'Reklamacja - Zgłoś błąd', 20),
+    ('billing_subscription', 'pl', 'Płatności i zakupy w aplikacji', 30),
+    ('consultation_suggestion', 'nl', 'Vraag - Suggestie', 10),
+    ('complaint_failure_report', 'nl', 'Klacht - Storing melden', 20),
+    ('billing_subscription', 'nl', 'Betaling en aankopen in de APP', 30),
+    ('consultation_suggestion', 'tr', 'Danışma - Öneri', 10),
+    ('complaint_failure_report', 'tr', 'Şikâyet - Arıza bildir', 20),
+    ('billing_subscription', 'tr', 'Uygulamada ödeme ve satın almalar', 30),
+    ('consultation_suggestion', 'id', 'Konsultasi - Saran', 10),
+    ('complaint_failure_report', 'id', 'Keluhan - Laporkan gangguan', 20),
+    ('billing_subscription', 'id', 'Pembayaran dan pembelian di aplikasi', 30),
+    ('consultation_suggestion', 'vi', 'Tư vấn - Góp ý', 10),
+    ('complaint_failure_report', 'vi', 'Khiếu nại - Báo lỗi', 20),
+    ('billing_subscription', 'vi', 'Thanh toán và mua hàng trong ứng dụng', 30),
+    ('consultation_suggestion', 'ar', 'استشارة - اقتراح', 10),
+    ('complaint_failure_report', 'ar', 'شكوى - الإبلاغ عن عطل', 20),
+    ('billing_subscription', 'ar', 'الدفع والمشتريات في التطبيق', 30),
+    ('consultation_suggestion', 'bn', 'পরামর্শ - প্রস্তাব', 10),
+    ('complaint_failure_report', 'bn', 'অভিযোগ - ত্রুটি জানান', 20),
+    ('billing_subscription', 'bn', 'অ্যাপে পেমেন্ট ও কেনাকাটা', 30),
+    ('consultation_suggestion', 'hi', 'परामर्श - सुझाव', 10),
+    ('complaint_failure_report', 'hi', 'शिकायत - खराबी की सूचना दें', 20),
+    ('billing_subscription', 'hi', 'ऐप में भुगतान और खरीदारी', 30),
+    ('consultation_suggestion', 'ja', 'ご意見・ご提案', 10),
+    ('complaint_failure_report', 'ja', '不具合の報告', 20),
+    ('billing_subscription', 'ja', 'アプリ内の支払いと購入', 30),
+    ('consultation_suggestion', 'ko', '문의 - 제안', 10),
+    ('complaint_failure_report', 'ko', '불편 신고 - 오류 보고', 20),
+    ('billing_subscription', 'ko', '앱 내 결제 및 구매', 30),
+    ('consultation_suggestion', 'ur', 'مشورہ - تجویز', 10),
+    ('complaint_failure_report', 'ur', 'شکایت - خرابی کی اطلاع', 20),
+    ('billing_subscription', 'ur', 'ایپ میں ادائیگی اور خریداری', 30),
+    ('consultation_suggestion', 'zh', '咨询 - 建议', 10),
+    ('complaint_failure_report', 'zh', '投诉 - 报告故障', 20),
+    ('billing_subscription', 'zh', '应用内付款与购买', 30)
+ON CONFLICT (code, language) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS app_support_tickets (
+    id              uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    ticket_code     text        NOT NULL,
+    appid           text        NOT NULL REFERENCES app_profiles (appid) ON DELETE RESTRICT,
+    category_code   text        NOT NULL,
+    email           text        NOT NULL,
+    language        char(2)     NOT NULL,
+    request_text    text        NOT NULL,
+    requested_at    timestamptz NOT NULL DEFAULT now(),
+    status          text        NOT NULL DEFAULT 'open',
+    resolution      text,
+    resolution_text text,
+    closed_at       timestamptz,
+    updated_at      timestamptz NOT NULL DEFAULT now(),
+
+    CONSTRAINT app_support_tickets_ticket_code_key UNIQUE (ticket_code),
+    CONSTRAINT app_support_tickets_category_language_fkey
+        FOREIGN KEY (category_code, language)
+        REFERENCES app_support_ticket_categories (code, language)
+        ON DELETE RESTRICT,
+    CONSTRAINT app_support_tickets_ticket_code_valid CHECK (
+        ticket_code ~ '^ATN-[A-Z0-9]{5}-[A-Z0-9]{5}$'
+    ),
+    CONSTRAINT app_support_tickets_appid_valid CHECK (
+        appid = lower(btrim(appid))
+        AND appid ~ '^[a-z0-9][a-z0-9._-]{1,99}$'
+    ),
+    CONSTRAINT app_support_tickets_email_normalized CHECK (
+        email = lower(btrim(email))
+        AND position('@' IN email) > 1
+        AND char_length(email) <= 254
+    ),
+    CONSTRAINT app_support_tickets_language_valid CHECK (
+        language IN (
+            'en', 'es', 'pt', 'it', 'ru', 'zh', 'ko', 'ja', 'fr', 'de',
+            'tr', 'hi', 'ar', 'bn', 'id', 'ur', 'vi', 'nl', 'pl', 'uk'
+        )
+    ),
+    CONSTRAINT app_support_tickets_request_length CHECK (
+        request_text = btrim(request_text)
+        AND char_length(request_text) BETWEEN 1 AND 500
+    ),
+    CONSTRAINT app_support_tickets_status_valid CHECK (
+        status IN ('open', 'in_review', 'closed')
+    ),
+    CONSTRAINT app_support_tickets_resolution_valid CHECK (
+        resolution IS NULL OR resolution IN ('accepted', 'rejected')
+    ),
+    CONSTRAINT app_support_tickets_resolution_state CHECK (
+        (
+            status = 'closed'
+            AND resolution IS NOT NULL
+            AND closed_at IS NOT NULL
+        )
+        OR (
+            status IN ('open', 'in_review')
+            AND resolution IS NULL
+            AND closed_at IS NULL
+        )
+    ),
+    CONSTRAINT app_support_tickets_rejection_reason CHECK (
+        resolution IS NULL
+        OR resolution <> 'rejected'
+        OR resolution_text IS NOT NULL
+    ),
+    CONSTRAINT app_support_tickets_resolution_text CHECK (
+        resolution_text IS NULL OR (
+            resolution_text = btrim(resolution_text)
+            AND char_length(resolution_text) BETWEEN 1 AND 2000
+            AND status = 'closed'
+        )
+    ),
+    CONSTRAINT app_support_tickets_closed_at_order CHECK (
+        closed_at IS NULL OR closed_at >= requested_at
+    ),
+    CONSTRAINT app_support_tickets_updated_at_order CHECK (
+        updated_at >= requested_at
+    )
+);
+
+CREATE INDEX IF NOT EXISTS app_support_tickets_queue_idx
+    ON app_support_tickets (status, requested_at, id);
+
+CREATE INDEX IF NOT EXISTS app_support_tickets_account_idx
+    ON app_support_tickets (appid, email, requested_at DESC, id DESC);
+
+CREATE INDEX IF NOT EXISTS app_support_tickets_category_idx
+    ON app_support_tickets (category_code, status, requested_at, id);
+
+CREATE UNIQUE INDEX IF NOT EXISTS app_support_tickets_open_email_key
+    ON app_support_tickets (appid, lower(email))
+    WHERE status IN ('open', 'in_review');
+
+CREATE INDEX IF NOT EXISTS app_support_tickets_appid_time_idx
+    ON app_support_tickets (appid, requested_at DESC, id DESC);
+
+CREATE INDEX IF NOT EXISTS app_support_tickets_appid_code_idx
+    ON app_support_tickets (appid, ticket_code);
+
+CREATE INDEX IF NOT EXISTS app_support_tickets_email_time_idx
+    ON app_support_tickets (lower(email), requested_at DESC, id DESC);
 
 -- ---------------------------------------------------------------------------
 -- Catalogo comercial comprable por aplicacion y tienda
@@ -608,8 +924,12 @@ CREATE TABLE IF NOT EXISTS app_billing_movements (
     CONSTRAINT app_billing_movements_action_valid CHECK (
         action IN (
             'purchase', 'renewal', 'cancellation', 'refund', 'grace',
-            'restored', 'pending', 'billing_retry', 'on_hold', 'paused',
-            'expired', 'failed'
+            'revocation', 'restored', 'recovered', 'reactivated',
+            'offer_redeemed', 'pending',
+            'billing_retry', 'on_hold', 'paused', 'deferred', 'expired',
+            'failed', 'refund_declined', 'refund_reversed',
+            'price_change_confirmed', 'price_increase', 'renewal_extended',
+            'renewal_extension'
         )
     ),
     CONSTRAINT app_billing_movements_type_valid CHECK (

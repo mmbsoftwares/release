@@ -192,18 +192,18 @@ CREATE INDEX IF NOT EXISTS app_entitlements_store_purchase_idx
     WHERE store_purchase_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS app_profiles (
-    appid       TEXT PRIMARY KEY CHECK (
+    appid                     TEXT PRIMARY KEY CHECK (
         appid = lower(trim(appid))
         AND length(appid) BETWEEN 2 AND 100
     ),
-    name        TEXT NOT NULL CHECK (
+    name                      TEXT NOT NULL CHECK (
         name = trim(name)
         AND length(name) BETWEEN 1 AND 120
         AND instr(name, char(9)) = 0
         AND instr(name, char(10)) = 0
         AND instr(name, char(13)) = 0
     ),
-    icon_url    TEXT CHECK (
+    icon_url                  TEXT CHECK (
         icon_url IS NULL OR (
             icon_url = trim(icon_url)
             AND length(icon_url) BETWEEN 9 AND 2048
@@ -214,7 +214,7 @@ CREATE TABLE IF NOT EXISTS app_profiles (
             AND instr(icon_url, char(13)) = 0
         )
     ),
-    support_url TEXT CHECK (
+    support_url               TEXT CHECK (
         support_url IS NULL OR (
             support_url = trim(support_url)
             AND length(support_url) BETWEEN 9 AND 2048
@@ -225,15 +225,42 @@ CREATE TABLE IF NOT EXISTS app_profiles (
             AND instr(support_url, char(13)) = 0
         )
     ),
-    created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-    updated_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    app_store_id              TEXT CHECK (
+        app_store_id IS NULL OR (
+            app_store_id = trim(app_store_id)
+            AND length(app_store_id) BETWEEN 1 AND 20
+            AND app_store_id NOT GLOB '*[^0-9]*'
+        )
+    ),
+    android_app_id            TEXT CHECK (
+        android_app_id IS NULL OR (
+            android_app_id = lower(trim(android_app_id))
+            AND length(android_app_id) BETWEEN 2 AND 100
+            AND android_app_id NOT GLOB '*[^a-z0-9._-]*'
+            AND substr(android_app_id, 1, 1) GLOB '[a-z0-9]'
+        )
+    ),
+    firebase_service_accounts TEXT DEFAULT NULL CHECK (
+        firebase_service_accounts IS NULL
+        OR json_valid(firebase_service_accounts)
+    ),
+    created_at                TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at                TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
-INSERT OR IGNORE INTO app_profiles (appid, name, icon_url)
+INSERT OR IGNORE INTO app_profiles (
+    appid,
+    name,
+    icon_url,
+    app_store_id,
+    android_app_id
+)
 VALUES (
     'com.vozgymxl.fitness.app',
     'VozGymXL',
-    'https://vozgymxl.com/assets/favicon.png'
+    'https://vozgymxl.com/assets/favicon.png',
+    '6816765214',
+    'com.vozgymxl.fitness.app'
 );
 
 UPDATE app_profiles
@@ -241,6 +268,307 @@ UPDATE app_profiles
        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
  WHERE appid = 'com.vozgymxl.fitness.app'
    AND icon_url = 'https://vozgymxl.com/assets/icon-512.png';
+
+CREATE TABLE IF NOT EXISTS app_push_topics (
+    appid       TEXT NOT NULL REFERENCES app_profiles (appid) ON DELETE CASCADE,
+    language    TEXT NOT NULL CHECK (
+        language = lower(trim(language))
+        AND length(language) = 2
+        AND substr(language, 1, 1) GLOB '[a-z]'
+        AND substr(language, 2, 1) GLOB '[a-z]'
+    ),
+    platform    TEXT NOT NULL CHECK (platform IN ('all', 'android', 'ios')),
+    topic_code  TEXT NOT NULL CHECK (
+        topic_code = lower(trim(topic_code))
+        AND length(topic_code) BETWEEN 2 AND 200
+        AND topic_code NOT GLOB '*[^a-z0-9._-]*'
+        AND substr(topic_code, 1, 1) GLOB '[a-z0-9]'
+    ),
+    created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+
+    PRIMARY KEY (appid, language, platform),
+    UNIQUE (appid, topic_code)
+);
+
+INSERT OR IGNORE INTO app_push_topics (appid, language, platform, topic_code)
+VALUES
+    ('com.vozgymxl.fitness.app', 'es', 'all', 'vozgymxl_global_es'),
+    ('com.vozgymxl.fitness.app', 'es', 'android', 'vozgymxl_global_es_android'),
+    ('com.vozgymxl.fitness.app', 'es', 'ios', 'vozgymxl_global_es_ios'),
+    ('com.vozgymxl.fitness.app', 'en', 'all', 'vozgymxl_global_en'),
+    ('com.vozgymxl.fitness.app', 'en', 'android', 'vozgymxl_global_en_android'),
+    ('com.vozgymxl.fitness.app', 'en', 'ios', 'vozgymxl_global_en_ios'),
+    ('com.vozgymxl.fitness.app', 'pt', 'all', 'vozgymxl_global_pt'),
+    ('com.vozgymxl.fitness.app', 'pt', 'android', 'vozgymxl_global_pt_android'),
+    ('com.vozgymxl.fitness.app', 'pt', 'ios', 'vozgymxl_global_pt_ios'),
+    ('com.vozgymxl.fitness.app', 'it', 'all', 'vozgymxl_global_it'),
+    ('com.vozgymxl.fitness.app', 'it', 'android', 'vozgymxl_global_it_android'),
+    ('com.vozgymxl.fitness.app', 'it', 'ios', 'vozgymxl_global_it_ios'),
+    ('com.vozgymxl.fitness.app', 'fr', 'all', 'vozgymxl_global_fr'),
+    ('com.vozgymxl.fitness.app', 'fr', 'android', 'vozgymxl_global_fr_android'),
+    ('com.vozgymxl.fitness.app', 'fr', 'ios', 'vozgymxl_global_fr_ios'),
+    ('com.vozgymxl.fitness.app', 'de', 'all', 'vozgymxl_global_de'),
+    ('com.vozgymxl.fitness.app', 'de', 'android', 'vozgymxl_global_de_android'),
+    ('com.vozgymxl.fitness.app', 'de', 'ios', 'vozgymxl_global_de_ios'),
+    ('com.vozgymxl.fitness.app', 'ru', 'all', 'vozgymxl_global_ru'),
+    ('com.vozgymxl.fitness.app', 'ru', 'android', 'vozgymxl_global_ru_android'),
+    ('com.vozgymxl.fitness.app', 'ru', 'ios', 'vozgymxl_global_ru_ios'),
+    ('com.vozgymxl.fitness.app', 'uk', 'all', 'vozgymxl_global_uk'),
+    ('com.vozgymxl.fitness.app', 'uk', 'android', 'vozgymxl_global_uk_android'),
+    ('com.vozgymxl.fitness.app', 'uk', 'ios', 'vozgymxl_global_uk_ios'),
+    ('com.vozgymxl.fitness.app', 'pl', 'all', 'vozgymxl_global_pl'),
+    ('com.vozgymxl.fitness.app', 'pl', 'android', 'vozgymxl_global_pl_android'),
+    ('com.vozgymxl.fitness.app', 'pl', 'ios', 'vozgymxl_global_pl_ios'),
+    ('com.vozgymxl.fitness.app', 'nl', 'all', 'vozgymxl_global_nl'),
+    ('com.vozgymxl.fitness.app', 'nl', 'android', 'vozgymxl_global_nl_android'),
+    ('com.vozgymxl.fitness.app', 'nl', 'ios', 'vozgymxl_global_nl_ios'),
+    ('com.vozgymxl.fitness.app', 'tr', 'all', 'vozgymxl_global_tr'),
+    ('com.vozgymxl.fitness.app', 'tr', 'android', 'vozgymxl_global_tr_android'),
+    ('com.vozgymxl.fitness.app', 'tr', 'ios', 'vozgymxl_global_tr_ios'),
+    ('com.vozgymxl.fitness.app', 'id', 'all', 'vozgymxl_global_id'),
+    ('com.vozgymxl.fitness.app', 'id', 'android', 'vozgymxl_global_id_android'),
+    ('com.vozgymxl.fitness.app', 'id', 'ios', 'vozgymxl_global_id_ios'),
+    ('com.vozgymxl.fitness.app', 'vi', 'all', 'vozgymxl_global_vi'),
+    ('com.vozgymxl.fitness.app', 'vi', 'android', 'vozgymxl_global_vi_android'),
+    ('com.vozgymxl.fitness.app', 'vi', 'ios', 'vozgymxl_global_vi_ios'),
+    ('com.vozgymxl.fitness.app', 'ar', 'all', 'vozgymxl_global_ar'),
+    ('com.vozgymxl.fitness.app', 'ar', 'android', 'vozgymxl_global_ar_android'),
+    ('com.vozgymxl.fitness.app', 'ar', 'ios', 'vozgymxl_global_ar_ios'),
+    ('com.vozgymxl.fitness.app', 'bn', 'all', 'vozgymxl_global_bn'),
+    ('com.vozgymxl.fitness.app', 'bn', 'android', 'vozgymxl_global_bn_android'),
+    ('com.vozgymxl.fitness.app', 'bn', 'ios', 'vozgymxl_global_bn_ios'),
+    ('com.vozgymxl.fitness.app', 'hi', 'all', 'vozgymxl_global_hi'),
+    ('com.vozgymxl.fitness.app', 'hi', 'android', 'vozgymxl_global_hi_android'),
+    ('com.vozgymxl.fitness.app', 'hi', 'ios', 'vozgymxl_global_hi_ios'),
+    ('com.vozgymxl.fitness.app', 'ja', 'all', 'vozgymxl_global_ja'),
+    ('com.vozgymxl.fitness.app', 'ja', 'android', 'vozgymxl_global_ja_android'),
+    ('com.vozgymxl.fitness.app', 'ja', 'ios', 'vozgymxl_global_ja_ios'),
+    ('com.vozgymxl.fitness.app', 'ko', 'all', 'vozgymxl_global_ko'),
+    ('com.vozgymxl.fitness.app', 'ko', 'android', 'vozgymxl_global_ko_android'),
+    ('com.vozgymxl.fitness.app', 'ko', 'ios', 'vozgymxl_global_ko_ios'),
+    ('com.vozgymxl.fitness.app', 'ur', 'all', 'vozgymxl_global_ur'),
+    ('com.vozgymxl.fitness.app', 'ur', 'android', 'vozgymxl_global_ur_android'),
+    ('com.vozgymxl.fitness.app', 'ur', 'ios', 'vozgymxl_global_ur_ios'),
+    ('com.vozgymxl.fitness.app', 'zh', 'all', 'vozgymxl_global_zh'),
+    ('com.vozgymxl.fitness.app', 'zh', 'android', 'vozgymxl_global_zh_android'),
+    ('com.vozgymxl.fitness.app', 'zh', 'ios', 'vozgymxl_global_zh_ios');
+
+-- Casos de contactabilidad mantenibles como datos: los nuevos motivos se
+-- agregan con INSERT sin modificar el esquema de tickets.
+CREATE TABLE IF NOT EXISTS app_support_ticket_categories (
+    code       TEXT NOT NULL CHECK (
+        code = lower(trim(code))
+        AND length(code) BETWEEN 2 AND 50
+        AND substr(code, 1, 1) GLOB '[a-z]'
+        AND code NOT GLOB '*[^a-z0-9_]*'
+    ),
+    language   TEXT NOT NULL CHECK (
+        length(language) = 2
+        AND language IN (
+            'en', 'es', 'pt', 'it', 'ru', 'zh', 'ko', 'ja', 'fr', 'de',
+            'tr', 'hi', 'ar', 'bn', 'id', 'ur', 'vi', 'nl', 'pl', 'uk'
+        )
+    ),
+    name       TEXT NOT NULL CHECK (
+        name = trim(name)
+        AND length(name) BETWEEN 1 AND 120
+        AND instr(name, char(9)) = 0
+        AND instr(name, char(10)) = 0
+        AND instr(name, char(13)) = 0
+    ),
+    sort_order INTEGER NOT NULL DEFAULT 10 CHECK (
+        sort_order BETWEEN 0 AND 10000
+    ),
+    active     INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    PRIMARY KEY (code, language)
+);
+
+INSERT OR IGNORE INTO app_support_ticket_categories (
+    code, language, name, sort_order, active
+)
+VALUES
+    ('consultation_suggestion', 'es', 'Consulta - Sugerencia', 10, 1),
+    ('complaint_failure_report', 'es', 'Reclamo - Reportar Falla', 20, 1),
+    ('billing_subscription', 'es', 'Pago y compras en la APP', 30, 1),
+    ('consultation_suggestion', 'en', 'Consultation - Suggestion', 10, 1),
+    ('complaint_failure_report', 'en', 'Complaint - Report Failure', 20, 1),
+    ('billing_subscription', 'en', 'Payment and purchases in the APP', 30, 1),
+    ('consultation_suggestion', 'pt', 'Consulta - Sugestão', 10, 1),
+    ('complaint_failure_report', 'pt', 'Reclamação - Reportar Falha', 20, 1),
+    ('billing_subscription', 'pt', 'Pagamento e compras no APP', 30, 1),
+    ('consultation_suggestion', 'it', 'Consultazione - Suggerimento', 10, 1),
+    ('complaint_failure_report', 'it', 'Reclamo - Segnalare un guasto', 20, 1),
+    ('billing_subscription', 'it', 'Pagamenti e acquisti nell''APP', 30, 1),
+    ('consultation_suggestion', 'fr', 'Consultation - Suggestion', 10, 1),
+    ('complaint_failure_report', 'fr', 'Réclamation - Signaler une panne', 20, 1),
+    ('billing_subscription', 'fr', 'Paiement et achats dans l’APP', 30, 1),
+    ('consultation_suggestion', 'de', 'Anfrage - Vorschlag', 10, 1),
+    ('complaint_failure_report', 'de', 'Beschwerde - Fehler melden', 20, 1),
+    ('billing_subscription', 'de', 'Zahlung und Käufe in der APP', 30, 1),
+    ('consultation_suggestion', 'ru', 'Консультация - Пожелание', 10, 1),
+    ('complaint_failure_report', 'ru', 'Жалоба - Сообщить о сбое', 20, 1),
+    ('billing_subscription', 'ru', 'Оплата и покупки в приложении', 30, 1),
+    ('consultation_suggestion', 'uk', 'Консультація - Пропозиція', 10, 1),
+    ('complaint_failure_report', 'uk', 'Скарга - Повідомити про збій', 20, 1),
+    ('billing_subscription', 'uk', 'Оплата та покупки в застосунку', 30, 1),
+    ('consultation_suggestion', 'pl', 'Konsultacja - Sugestia', 10, 1),
+    ('complaint_failure_report', 'pl', 'Reklamacja - Zgłoś błąd', 20, 1),
+    ('billing_subscription', 'pl', 'Płatności i zakupy w aplikacji', 30, 1),
+    ('consultation_suggestion', 'nl', 'Vraag - Suggestie', 10, 1),
+    ('complaint_failure_report', 'nl', 'Klacht - Storing melden', 20, 1),
+    ('billing_subscription', 'nl', 'Betaling en aankopen in de APP', 30, 1),
+    ('consultation_suggestion', 'tr', 'Danışma - Öneri', 10, 1),
+    ('complaint_failure_report', 'tr', 'Şikâyet - Arıza bildir', 20, 1),
+    ('billing_subscription', 'tr', 'Uygulamada ödeme ve satın almalar', 30, 1),
+    ('consultation_suggestion', 'id', 'Konsultasi - Saran', 10, 1),
+    ('complaint_failure_report', 'id', 'Keluhan - Laporkan gangguan', 20, 1),
+    ('billing_subscription', 'id', 'Pembayaran dan pembelian di aplikasi', 30, 1),
+    ('consultation_suggestion', 'vi', 'Tư vấn - Góp ý', 10, 1),
+    ('complaint_failure_report', 'vi', 'Khiếu nại - Báo lỗi', 20, 1),
+    ('billing_subscription', 'vi', 'Thanh toán và mua hàng trong ứng dụng', 30, 1),
+    ('consultation_suggestion', 'ar', 'استشارة - اقتراح', 10, 1),
+    ('complaint_failure_report', 'ar', 'شكوى - الإبلاغ عن عطل', 20, 1),
+    ('billing_subscription', 'ar', 'الدفع والمشتريات في التطبيق', 30, 1),
+    ('consultation_suggestion', 'bn', 'পরামর্শ - প্রস্তাব', 10, 1),
+    ('complaint_failure_report', 'bn', 'অভিযোগ - ত্রুটি জানান', 20, 1),
+    ('billing_subscription', 'bn', 'অ্যাপে পেমেন্ট ও কেনাকাটা', 30, 1),
+    ('consultation_suggestion', 'hi', 'परामर्श - सुझाव', 10, 1),
+    ('complaint_failure_report', 'hi', 'शिकायत - खराबी की सूचना दें', 20, 1),
+    ('billing_subscription', 'hi', 'ऐप में भुगतान और खरीदारी', 30, 1),
+    ('consultation_suggestion', 'ja', 'ご意見・ご提案', 10, 1),
+    ('complaint_failure_report', 'ja', '不具合の報告', 20, 1),
+    ('billing_subscription', 'ja', 'アプリ内の支払いと購入', 30, 1),
+    ('consultation_suggestion', 'ko', '문의 - 제안', 10, 1),
+    ('complaint_failure_report', 'ko', '불편 신고 - 오류 보고', 20, 1),
+    ('billing_subscription', 'ko', '앱 내 결제 및 구매', 30, 1),
+    ('consultation_suggestion', 'ur', 'مشورہ - تجویز', 10, 1),
+    ('complaint_failure_report', 'ur', 'شکایت - خرابی کی اطلاع', 20, 1),
+    ('billing_subscription', 'ur', 'ایپ میں ادائیگی اور خریداری', 30, 1),
+    ('consultation_suggestion', 'zh', '咨询 - 建议', 10, 1),
+    ('complaint_failure_report', 'zh', '投诉 - 报告故障', 20, 1),
+    ('billing_subscription', 'zh', '应用内付款与购买', 30, 1);
+
+CREATE TABLE IF NOT EXISTS app_support_tickets (
+    id              TEXT PRIMARY KEY DEFAULT (
+        lower(hex(randomblob(4))) || '-' ||
+        lower(hex(randomblob(2))) || '-4' ||
+        substr(lower(hex(randomblob(2))), 2) || '-' ||
+        substr('89ab', 1 + (abs(random()) % 4), 1) ||
+        substr(lower(hex(randomblob(2))), 2) || '-' ||
+        lower(hex(randomblob(6)))
+    ) CHECK (
+        id = lower(trim(id))
+        AND length(id) = 36
+        AND substr(id, 9, 1) = '-'
+        AND substr(id, 14, 1) = '-'
+        AND substr(id, 15, 1) = '4'
+        AND substr(id, 19, 1) = '-'
+        AND substr(id, 20, 1) IN ('8', '9', 'a', 'b')
+        AND substr(id, 24, 1) = '-'
+        AND id NOT GLOB '*[^0-9a-f-]*'
+    ),
+    ticket_code     TEXT NOT NULL UNIQUE CHECK (
+        length(ticket_code) = 15
+        AND substr(ticket_code, 1, 4) = 'ATN-'
+        AND substr(ticket_code, 10, 1) = '-'
+        AND substr(ticket_code, 5, 5) NOT GLOB '*[^A-Z0-9]*'
+        AND substr(ticket_code, 11, 5) NOT GLOB '*[^A-Z0-9]*'
+    ),
+    appid           TEXT NOT NULL REFERENCES app_profiles (appid) ON DELETE RESTRICT CHECK (
+        appid = lower(trim(appid))
+        AND length(appid) BETWEEN 2 AND 100
+        AND substr(appid, 1, 1) GLOB '[a-z0-9]'
+        AND appid NOT GLOB '*[^a-z0-9._-]*'
+    ),
+    category_code   TEXT NOT NULL,
+    email           TEXT NOT NULL CHECK (
+        email = lower(trim(email))
+        AND length(email) <= 254
+        AND instr(email, '@') > 1
+    ),
+    language        TEXT NOT NULL CHECK (
+        length(language) = 2
+        AND language IN (
+            'en', 'es', 'pt', 'it', 'ru', 'zh', 'ko', 'ja', 'fr', 'de',
+            'tr', 'hi', 'ar', 'bn', 'id', 'ur', 'vi', 'nl', 'pl', 'uk'
+        )
+    ),
+    request_text    TEXT NOT NULL CHECK (
+        request_text = trim(request_text)
+        AND length(request_text) BETWEEN 1 AND 500
+    ),
+    requested_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) CHECK (
+        julianday(requested_at) IS NOT NULL
+    ),
+    status          TEXT NOT NULL DEFAULT 'open' CHECK (
+        status IN ('open', 'in_review', 'closed')
+    ),
+    resolution      TEXT CHECK (
+        resolution IS NULL OR resolution IN ('accepted', 'rejected')
+    ),
+    resolution_text TEXT CHECK (
+        resolution_text IS NULL OR (
+            resolution_text = trim(resolution_text)
+            AND length(resolution_text) BETWEEN 1 AND 2000
+            AND status = 'closed'
+        )
+    ),
+    closed_at       TEXT CHECK (
+        closed_at IS NULL OR (
+            julianday(closed_at) IS NOT NULL
+            AND julianday(closed_at) >= julianday(requested_at)
+        )
+    ),
+    updated_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) CHECK (
+        julianday(updated_at) IS NOT NULL
+        AND julianday(updated_at) >= julianday(requested_at)
+    ),
+    CHECK (
+        (
+            status = 'closed'
+            AND resolution IS NOT NULL
+            AND closed_at IS NOT NULL
+        )
+        OR (
+            status IN ('open', 'in_review')
+            AND resolution IS NULL
+            AND closed_at IS NULL
+        )
+    ),
+    CHECK (
+        resolution IS NULL
+        OR resolution <> 'rejected'
+        OR resolution_text IS NOT NULL
+    ),
+    FOREIGN KEY (category_code, language)
+        REFERENCES app_support_ticket_categories (code, language)
+        ON DELETE RESTRICT
+);
+
+CREATE INDEX IF NOT EXISTS app_support_tickets_queue_idx
+    ON app_support_tickets (status, requested_at, id);
+
+CREATE INDEX IF NOT EXISTS app_support_tickets_account_idx
+    ON app_support_tickets (appid, email, requested_at DESC, id DESC);
+
+CREATE INDEX IF NOT EXISTS app_support_tickets_category_idx
+    ON app_support_tickets (category_code, status, requested_at, id);
+
+CREATE UNIQUE INDEX IF NOT EXISTS app_support_tickets_open_email_key
+    ON app_support_tickets (appid, lower(email))
+    WHERE status IN ('open', 'in_review');
+
+CREATE INDEX IF NOT EXISTS app_support_tickets_appid_time_idx
+    ON app_support_tickets (appid, requested_at DESC, id DESC);
+
+CREATE INDEX IF NOT EXISTS app_support_tickets_appid_code_idx
+    ON app_support_tickets (appid, ticket_code);
+
+CREATE INDEX IF NOT EXISTS app_support_tickets_email_time_idx
+    ON app_support_tickets (lower(email), requested_at DESC, id DESC);
 
 CREATE TABLE IF NOT EXISTS app_store_plans (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -476,8 +804,12 @@ CREATE TABLE IF NOT EXISTS app_billing_movements (
     store_purchase_id       TEXT,
     payment_event_id        TEXT NOT NULL,
     action                  TEXT NOT NULL CHECK (action IN (
-        'purchase', 'renewal', 'cancellation', 'refund', 'grace', 'restored',
-        'pending', 'billing_retry', 'on_hold', 'paused', 'expired', 'failed'
+        'purchase', 'renewal', 'cancellation', 'refund', 'grace',
+        'revocation', 'restored', 'recovered', 'reactivated',
+        'offer_redeemed', 'pending', 'billing_retry',
+        'on_hold', 'paused', 'deferred', 'expired', 'failed',
+        'refund_declined', 'refund_reversed', 'price_change_confirmed',
+        'price_increase', 'renewal_extended', 'renewal_extension'
     )),
     entitlement_type        TEXT NOT NULL CHECK (entitlement_type IN ('monthly', 'annual', 'lifetime')),
     amount_minor            INTEGER CHECK (amount_minor >= 0),
