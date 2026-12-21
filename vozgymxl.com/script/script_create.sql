@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS app_users (
     id                  uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     appid               text        NOT NULL,
     applanguage         text        NOT NULL DEFAULT 'en',
-    appversion          varchar(10),
+    appversion          varchar(50),
     email               text        NOT NULL,
     name                text        NOT NULL,
     sex                 text        NOT NULL,

@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS app_users (
     appid              TEXT NOT NULL,
     applanguage        TEXT NOT NULL DEFAULT 'en',
     appversion         TEXT CHECK (
-        appversion IS NULL OR length(appversion) BETWEEN 1 AND 10
+        appversion IS NULL OR length(appversion) BETWEEN 1 AND 50
     ),
     email              TEXT NOT NULL,
     name               TEXT NOT NULL,
