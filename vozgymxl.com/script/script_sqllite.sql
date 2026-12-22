@@ -16,6 +16,8 @@ CREATE TABLE IF NOT EXISTS app_users (
     appversion         TEXT CHECK (
         appversion IS NULL OR length(appversion) BETWEEN 1 AND 50
     ),
+    id_avatar          INTEGER,
+    avatar_image       BLOB,
     email              TEXT NOT NULL,
     name               TEXT NOT NULL,
     sex                TEXT NOT NULL,
