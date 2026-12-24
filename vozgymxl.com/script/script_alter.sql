@@ -1,18 +1,25 @@
--- SCRIPT PARA MODIFICACIONES
---
--- Migración idempotente de PostgreSQL. Debe aplicarse con respaldo previo en
--- producción.
---
--- Incorpora app_users.id_avatar (smallint nullable) y app_users.avatar_image
--- (bytea nullable, reservado para una imagen futura que el API todavía no lee
--- ni devuelve).
-
 BEGIN;
 
-ALTER TABLE app_users
-    ADD COLUMN IF NOT EXISTS id_avatar smallint;
-
-ALTER TABLE app_users
-    ADD COLUMN IF NOT EXISTS avatar_image bytea;
+WITH targets (email, provider_id, current_appversion) AS (
+    VALUES
+        ('contacto@envioxl.com',             'google_play', '2.0.12+212'),
+        ('martin.maldonado.s.cl@gmail.com',  'app_store',   '2.0.13+213'),
+        ('maldonadovalentina370@gmail.com',  'app_store',   '2.0.9+209'),
+        ('benja.maldonado321@gmail.com',     'google_play', '2.0.15+215'),
+        ('mmaldonado@envioxl.com',           'google_play', '2.0.15+215')
+)
+UPDATE app_users AS u
+SET appversion = '2.0.17+217'
+FROM targets AS t
+WHERE u.appid = 'com.vozgymxl.fitness.app'
+  AND lower(u.email) = t.email
+  AND u.provider_id = t.provider_id
+  AND u.appversion = t.current_appversion
+  AND u.deleted_at IS NULL
+RETURNING
+    u.id,
+    u.email,
+    u.provider_id,
+    u.appversion;
 
 COMMIT;
