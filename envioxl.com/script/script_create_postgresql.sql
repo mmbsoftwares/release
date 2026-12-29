@@ -289,22 +289,6 @@ CREATE TABLE IF NOT EXISTS app_profiles (
     )
 );
 
-INSERT INTO app_profiles (
-    appid,
-    name,
-    icon_url,
-    app_store_id,
-    android_app_id
-)
-VALUES (
-    'com.vozgymxl.fitness.app',
-    'VozGymXL',
-    'https://vozgymxl.com/assets/favicon.png',
-    '6816765214',
-    'com.vozgymxl.fitness.app'
-)
-ON CONFLICT (appid) DO NOTHING;
-
 -- ---------------------------------------------------------------------------
 -- Temas FCM por aplicacion, idioma y plataforma
 -- ---------------------------------------------------------------------------
@@ -334,70 +318,6 @@ CREATE TABLE IF NOT EXISTS app_push_topics (
         AND topic_code ~ '^[a-z0-9][a-z0-9._-]{1,199}$'
     )
 );
-
-INSERT INTO app_push_topics (appid, language, platform, topic_code)
-VALUES
-    ('com.vozgymxl.fitness.app', 'es', 'all', 'vozgymxl_global_es'),
-    ('com.vozgymxl.fitness.app', 'es', 'android', 'vozgymxl_global_es_android'),
-    ('com.vozgymxl.fitness.app', 'es', 'ios', 'vozgymxl_global_es_ios'),
-    ('com.vozgymxl.fitness.app', 'en', 'all', 'vozgymxl_global_en'),
-    ('com.vozgymxl.fitness.app', 'en', 'android', 'vozgymxl_global_en_android'),
-    ('com.vozgymxl.fitness.app', 'en', 'ios', 'vozgymxl_global_en_ios'),
-    ('com.vozgymxl.fitness.app', 'pt', 'all', 'vozgymxl_global_pt'),
-    ('com.vozgymxl.fitness.app', 'pt', 'android', 'vozgymxl_global_pt_android'),
-    ('com.vozgymxl.fitness.app', 'pt', 'ios', 'vozgymxl_global_pt_ios'),
-    ('com.vozgymxl.fitness.app', 'it', 'all', 'vozgymxl_global_it'),
-    ('com.vozgymxl.fitness.app', 'it', 'android', 'vozgymxl_global_it_android'),
-    ('com.vozgymxl.fitness.app', 'it', 'ios', 'vozgymxl_global_it_ios'),
-    ('com.vozgymxl.fitness.app', 'fr', 'all', 'vozgymxl_global_fr'),
-    ('com.vozgymxl.fitness.app', 'fr', 'android', 'vozgymxl_global_fr_android'),
-    ('com.vozgymxl.fitness.app', 'fr', 'ios', 'vozgymxl_global_fr_ios'),
-    ('com.vozgymxl.fitness.app', 'de', 'all', 'vozgymxl_global_de'),
-    ('com.vozgymxl.fitness.app', 'de', 'android', 'vozgymxl_global_de_android'),
-    ('com.vozgymxl.fitness.app', 'de', 'ios', 'vozgymxl_global_de_ios'),
-    ('com.vozgymxl.fitness.app', 'ru', 'all', 'vozgymxl_global_ru'),
-    ('com.vozgymxl.fitness.app', 'ru', 'android', 'vozgymxl_global_ru_android'),
-    ('com.vozgymxl.fitness.app', 'ru', 'ios', 'vozgymxl_global_ru_ios'),
-    ('com.vozgymxl.fitness.app', 'uk', 'all', 'vozgymxl_global_uk'),
-    ('com.vozgymxl.fitness.app', 'uk', 'android', 'vozgymxl_global_uk_android'),
-    ('com.vozgymxl.fitness.app', 'uk', 'ios', 'vozgymxl_global_uk_ios'),
-    ('com.vozgymxl.fitness.app', 'pl', 'all', 'vozgymxl_global_pl'),
-    ('com.vozgymxl.fitness.app', 'pl', 'android', 'vozgymxl_global_pl_android'),
-    ('com.vozgymxl.fitness.app', 'pl', 'ios', 'vozgymxl_global_pl_ios'),
-    ('com.vozgymxl.fitness.app', 'nl', 'all', 'vozgymxl_global_nl'),
-    ('com.vozgymxl.fitness.app', 'nl', 'android', 'vozgymxl_global_nl_android'),
-    ('com.vozgymxl.fitness.app', 'nl', 'ios', 'vozgymxl_global_nl_ios'),
-    ('com.vozgymxl.fitness.app', 'tr', 'all', 'vozgymxl_global_tr'),
-    ('com.vozgymxl.fitness.app', 'tr', 'android', 'vozgymxl_global_tr_android'),
-    ('com.vozgymxl.fitness.app', 'tr', 'ios', 'vozgymxl_global_tr_ios'),
-    ('com.vozgymxl.fitness.app', 'id', 'all', 'vozgymxl_global_id'),
-    ('com.vozgymxl.fitness.app', 'id', 'android', 'vozgymxl_global_id_android'),
-    ('com.vozgymxl.fitness.app', 'id', 'ios', 'vozgymxl_global_id_ios'),
-    ('com.vozgymxl.fitness.app', 'vi', 'all', 'vozgymxl_global_vi'),
-    ('com.vozgymxl.fitness.app', 'vi', 'android', 'vozgymxl_global_vi_android'),
-    ('com.vozgymxl.fitness.app', 'vi', 'ios', 'vozgymxl_global_vi_ios'),
-    ('com.vozgymxl.fitness.app', 'ar', 'all', 'vozgymxl_global_ar'),
-    ('com.vozgymxl.fitness.app', 'ar', 'android', 'vozgymxl_global_ar_android'),
-    ('com.vozgymxl.fitness.app', 'ar', 'ios', 'vozgymxl_global_ar_ios'),
-    ('com.vozgymxl.fitness.app', 'bn', 'all', 'vozgymxl_global_bn'),
-    ('com.vozgymxl.fitness.app', 'bn', 'android', 'vozgymxl_global_bn_android'),
-    ('com.vozgymxl.fitness.app', 'bn', 'ios', 'vozgymxl_global_bn_ios'),
-    ('com.vozgymxl.fitness.app', 'hi', 'all', 'vozgymxl_global_hi'),
-    ('com.vozgymxl.fitness.app', 'hi', 'android', 'vozgymxl_global_hi_android'),
-    ('com.vozgymxl.fitness.app', 'hi', 'ios', 'vozgymxl_global_hi_ios'),
-    ('com.vozgymxl.fitness.app', 'ja', 'all', 'vozgymxl_global_ja'),
-    ('com.vozgymxl.fitness.app', 'ja', 'android', 'vozgymxl_global_ja_android'),
-    ('com.vozgymxl.fitness.app', 'ja', 'ios', 'vozgymxl_global_ja_ios'),
-    ('com.vozgymxl.fitness.app', 'ko', 'all', 'vozgymxl_global_ko'),
-    ('com.vozgymxl.fitness.app', 'ko', 'android', 'vozgymxl_global_ko_android'),
-    ('com.vozgymxl.fitness.app', 'ko', 'ios', 'vozgymxl_global_ko_ios'),
-    ('com.vozgymxl.fitness.app', 'ur', 'all', 'vozgymxl_global_ur'),
-    ('com.vozgymxl.fitness.app', 'ur', 'android', 'vozgymxl_global_ur_android'),
-    ('com.vozgymxl.fitness.app', 'ur', 'ios', 'vozgymxl_global_ur_ios'),
-    ('com.vozgymxl.fitness.app', 'zh', 'all', 'vozgymxl_global_zh'),
-    ('com.vozgymxl.fitness.app', 'zh', 'android', 'vozgymxl_global_zh_android'),
-    ('com.vozgymxl.fitness.app', 'zh', 'ios', 'vozgymxl_global_zh_ios')
-ON CONFLICT (appid, language, platform) DO NOTHING;
 
 -- ---------------------------------------------------------------------------
 -- Atencion al cliente
@@ -431,70 +351,6 @@ CREATE TABLE IF NOT EXISTS app_support_ticket_categories (
         sort_order BETWEEN 0 AND 10000
     )
 );
-
-INSERT INTO app_support_ticket_categories (code, language, name, sort_order)
-VALUES
-    ('consultation_suggestion', 'es', 'Consulta - Sugerencia', 10),
-    ('complaint_failure_report', 'es', 'Reclamo - Reportar Falla', 20),
-    ('billing_subscription', 'es', 'Pago y compras en la APP', 30),
-    ('consultation_suggestion', 'en', 'Consultation - Suggestion', 10),
-    ('complaint_failure_report', 'en', 'Complaint - Report Failure', 20),
-    ('billing_subscription', 'en', 'Payment and purchases in the APP', 30),
-    ('consultation_suggestion', 'pt', 'Consulta - Sugestão', 10),
-    ('complaint_failure_report', 'pt', 'Reclamação - Reportar Falha', 20),
-    ('billing_subscription', 'pt', 'Pagamento e compras no APP', 30),
-    ('consultation_suggestion', 'it', 'Consultazione - Suggerimento', 10),
-    ('complaint_failure_report', 'it', 'Reclamo - Segnalare un guasto', 20),
-    ('billing_subscription', 'it', 'Pagamenti e acquisti nell''APP', 30),
-    ('consultation_suggestion', 'fr', 'Consultation - Suggestion', 10),
-    ('complaint_failure_report', 'fr', 'Réclamation - Signaler une panne', 20),
-    ('billing_subscription', 'fr', 'Paiement et achats dans l’APP', 30),
-    ('consultation_suggestion', 'de', 'Anfrage - Vorschlag', 10),
-    ('complaint_failure_report', 'de', 'Beschwerde - Fehler melden', 20),
-    ('billing_subscription', 'de', 'Zahlung und Käufe in der APP', 30),
-    ('consultation_suggestion', 'ru', 'Консультация - Пожелание', 10),
-    ('complaint_failure_report', 'ru', 'Жалоба - Сообщить о сбое', 20),
-    ('billing_subscription', 'ru', 'Оплата и покупки в приложении', 30),
-    ('consultation_suggestion', 'uk', 'Консультація - Пропозиція', 10),
-    ('complaint_failure_report', 'uk', 'Скарга - Повідомити про збій', 20),
-    ('billing_subscription', 'uk', 'Оплата та покупки в застосунку', 30),
-    ('consultation_suggestion', 'pl', 'Konsultacja - Sugestia', 10),
-    ('complaint_failure_report', 'pl', 'Reklamacja - Zgłoś błąd', 20),
-    ('billing_subscription', 'pl', 'Płatności i zakupy w aplikacji', 30),
-    ('consultation_suggestion', 'nl', 'Vraag - Suggestie', 10),
-    ('complaint_failure_report', 'nl', 'Klacht - Storing melden', 20),
-    ('billing_subscription', 'nl', 'Betaling en aankopen in de APP', 30),
-    ('consultation_suggestion', 'tr', 'Danışma - Öneri', 10),
-    ('complaint_failure_report', 'tr', 'Şikâyet - Arıza bildir', 20),
-    ('billing_subscription', 'tr', 'Uygulamada ödeme ve satın almalar', 30),
-    ('consultation_suggestion', 'id', 'Konsultasi - Saran', 10),
-    ('complaint_failure_report', 'id', 'Keluhan - Laporkan gangguan', 20),
-    ('billing_subscription', 'id', 'Pembayaran dan pembelian di aplikasi', 30),
-    ('consultation_suggestion', 'vi', 'Tư vấn - Góp ý', 10),
-    ('complaint_failure_report', 'vi', 'Khiếu nại - Báo lỗi', 20),
-    ('billing_subscription', 'vi', 'Thanh toán và mua hàng trong ứng dụng', 30),
-    ('consultation_suggestion', 'ar', 'استشارة - اقتراح', 10),
-    ('complaint_failure_report', 'ar', 'شكوى - الإبلاغ عن عطل', 20),
-    ('billing_subscription', 'ar', 'الدفع والمشتريات في التطبيق', 30),
-    ('consultation_suggestion', 'bn', 'পরামর্শ - প্রস্তাব', 10),
-    ('complaint_failure_report', 'bn', 'অভিযোগ - ত্রুটি জানান', 20),
-    ('billing_subscription', 'bn', 'অ্যাপে পেমেন্ট ও কেনাকাটা', 30),
-    ('consultation_suggestion', 'hi', 'परामर्श - सुझाव', 10),
-    ('complaint_failure_report', 'hi', 'शिकायत - खराबी की सूचना दें', 20),
-    ('billing_subscription', 'hi', 'ऐप में भुगतान और खरीदारी', 30),
-    ('consultation_suggestion', 'ja', 'ご意見・ご提案', 10),
-    ('complaint_failure_report', 'ja', '不具合の報告', 20),
-    ('billing_subscription', 'ja', 'アプリ内の支払いと購入', 30),
-    ('consultation_suggestion', 'ko', '문의 - 제안', 10),
-    ('complaint_failure_report', 'ko', '불편 신고 - 오류 보고', 20),
-    ('billing_subscription', 'ko', '앱 내 결제 및 구매', 30),
-    ('consultation_suggestion', 'ur', 'مشورہ - تجویز', 10),
-    ('complaint_failure_report', 'ur', 'شکایت - خرابی کی اطلاع', 20),
-    ('billing_subscription', 'ur', 'ایپ میں ادائیگی اور خریداری', 30),
-    ('consultation_suggestion', 'zh', '咨询 - 建议', 10),
-    ('complaint_failure_report', 'zh', '投诉 - 报告故障', 20),
-    ('billing_subscription', 'zh', '应用内付款与购买', 30)
-ON CONFLICT (code, language) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS app_support_tickets (
     id              uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -653,18 +509,6 @@ CREATE TABLE IF NOT EXISTS app_store_plans (
 
 CREATE INDEX IF NOT EXISTS app_store_plans_catalog_idx
     ON app_store_plans (appid, store, active, sort_order, plan_code);
-
-INSERT INTO app_store_plans (
-    appid, store, plan_code, product_id, base_plan_id, sort_order
-)
-VALUES
-    ('com.vozgymxl.fitness.app', 'google_play', 'monthly', 'vozgymxl_premium', 'monthly', 10),
-    ('com.vozgymxl.fitness.app', 'google_play', 'annual', 'vozgymxl_premium', 'annual', 20),
-    ('com.vozgymxl.fitness.app', 'google_play', 'lifetime', 'vozgymxl_lifetime', '', 30),
-    ('com.vozgymxl.fitness.app', 'app_store', 'monthly', 'vozgymxl_monthly', '', 10),
-    ('com.vozgymxl.fitness.app', 'app_store', 'annual', 'vozgymxl_annual', '', 20),
-    ('com.vozgymxl.fitness.app', 'app_store', 'lifetime', 'vozgymxl_lifetime', '', 30)
-ON CONFLICT (appid, store, plan_code) DO NOTHING;
 
 -- ---------------------------------------------------------------------------
 -- Historial idempotente de eventos de pago
