@@ -1,81 +1,11 @@
--- SCRIPT PARA MODIFICACIONES
-
-INSERT INTO app_profiles (
-    appid,
-    name,
-    icon_url,
-    app_store_id,
-    android_app_id
+INSERT INTO app_store_plans (
+    appid, store, plan_code, product_id, base_plan_id, sort_order
 )
-VALUES (
-    'com.nutryxl.nutrition.app',
-    'NutryXL',
-    'https://nutryxl.com/assets/favicon.png',
-    '6853162041',
-    'com.nutryxl.nutrition.app'
-)
-ON CONFLICT (appid) DO NOTHING;
-
-INSERT INTO app_push_topics (appid, language, platform, topic_code)
 VALUES
-    ('com.nutryxl.nutrition.app', 'es', 'all', 'nutryxl_global_es'),
-    ('com.nutryxl.nutrition.app', 'es', 'android', 'nutryxl_global_es_android'),
-    ('com.nutryxl.nutrition.app', 'es', 'ios', 'nutryxl_global_es_ios'),
-    ('com.nutryxl.nutrition.app', 'en', 'all', 'nutryxl_global_en'),
-    ('com.nutryxl.nutrition.app', 'en', 'android', 'nutryxl_global_en_android'),
-    ('com.nutryxl.nutrition.app', 'en', 'ios', 'nutryxl_global_en_ios'),
-    ('com.nutryxl.nutrition.app', 'pt', 'all', 'nutryxl_global_pt'),
-    ('com.nutryxl.nutrition.app', 'pt', 'android', 'nutryxl_global_pt_android'),
-    ('com.nutryxl.nutrition.app', 'pt', 'ios', 'nutryxl_global_pt_ios'),
-    ('com.nutryxl.nutrition.app', 'it', 'all', 'nutryxl_global_it'),
-    ('com.nutryxl.nutrition.app', 'it', 'android', 'nutryxl_global_it_android'),
-    ('com.nutryxl.nutrition.app', 'it', 'ios', 'nutryxl_global_it_ios'),
-    ('com.nutryxl.nutrition.app', 'fr', 'all', 'nutryxl_global_fr'),
-    ('com.nutryxl.nutrition.app', 'fr', 'android', 'nutryxl_global_fr_android'),
-    ('com.nutryxl.nutrition.app', 'fr', 'ios', 'nutryxl_global_fr_ios'),
-    ('com.nutryxl.nutrition.app', 'de', 'all', 'nutryxl_global_de'),
-    ('com.nutryxl.nutrition.app', 'de', 'android', 'nutryxl_global_de_android'),
-    ('com.nutryxl.nutrition.app', 'de', 'ios', 'nutryxl_global_de_ios'),
-    ('com.nutryxl.nutrition.app', 'ru', 'all', 'nutryxl_global_ru'),
-    ('com.nutryxl.nutrition.app', 'ru', 'android', 'nutryxl_global_ru_android'),
-    ('com.nutryxl.nutrition.app', 'ru', 'ios', 'nutryxl_global_ru_ios'),
-    ('com.nutryxl.nutrition.app', 'uk', 'all', 'nutryxl_global_uk'),
-    ('com.nutryxl.nutrition.app', 'uk', 'android', 'nutryxl_global_uk_android'),
-    ('com.nutryxl.nutrition.app', 'uk', 'ios', 'nutryxl_global_uk_ios'),
-    ('com.nutryxl.nutrition.app', 'pl', 'all', 'nutryxl_global_pl'),
-    ('com.nutryxl.nutrition.app', 'pl', 'android', 'nutryxl_global_pl_android'),
-    ('com.nutryxl.nutrition.app', 'pl', 'ios', 'nutryxl_global_pl_ios'),
-    ('com.nutryxl.nutrition.app', 'nl', 'all', 'nutryxl_global_nl'),
-    ('com.nutryxl.nutrition.app', 'nl', 'android', 'nutryxl_global_nl_android'),
-    ('com.nutryxl.nutrition.app', 'nl', 'ios', 'nutryxl_global_nl_ios'),
-    ('com.nutryxl.nutrition.app', 'tr', 'all', 'nutryxl_global_tr'),
-    ('com.nutryxl.nutrition.app', 'tr', 'android', 'nutryxl_global_tr_android'),
-    ('com.nutryxl.nutrition.app', 'tr', 'ios', 'nutryxl_global_tr_ios'),
-    ('com.nutryxl.nutrition.app', 'id', 'all', 'nutryxl_global_id'),
-    ('com.nutryxl.nutrition.app', 'id', 'android', 'nutryxl_global_id_android'),
-    ('com.nutryxl.nutrition.app', 'id', 'ios', 'nutryxl_global_id_ios'),
-    ('com.nutryxl.nutrition.app', 'vi', 'all', 'nutryxl_global_vi'),
-    ('com.nutryxl.nutrition.app', 'vi', 'android', 'nutryxl_global_vi_android'),
-    ('com.nutryxl.nutrition.app', 'vi', 'ios', 'nutryxl_global_vi_ios'),
-    ('com.nutryxl.nutrition.app', 'ar', 'all', 'nutryxl_global_ar'),
-    ('com.nutryxl.nutrition.app', 'ar', 'android', 'nutryxl_global_ar_android'),
-    ('com.nutryxl.nutrition.app', 'ar', 'ios', 'nutryxl_global_ar_ios'),
-    ('com.nutryxl.nutrition.app', 'bn', 'all', 'nutryxl_global_bn'),
-    ('com.nutryxl.nutrition.app', 'bn', 'android', 'nutryxl_global_bn_android'),
-    ('com.nutryxl.nutrition.app', 'bn', 'ios', 'nutryxl_global_bn_ios'),
-    ('com.nutryxl.nutrition.app', 'hi', 'all', 'nutryxl_global_hi'),
-    ('com.nutryxl.nutrition.app', 'hi', 'android', 'nutryxl_global_hi_android'),
-    ('com.nutryxl.nutrition.app', 'hi', 'ios', 'nutryxl_global_hi_ios'),
-    ('com.nutryxl.nutrition.app', 'ja', 'all', 'nutryxl_global_ja'),
-    ('com.nutryxl.nutrition.app', 'ja', 'android', 'nutryxl_global_ja_android'),
-    ('com.nutryxl.nutrition.app', 'ja', 'ios', 'nutryxl_global_ja_ios'),
-    ('com.nutryxl.nutrition.app', 'ko', 'all', 'nutryxl_global_ko'),
-    ('com.nutryxl.nutrition.app', 'ko', 'android', 'nutryxl_global_ko_android'),
-    ('com.nutryxl.nutrition.app', 'ko', 'ios', 'nutryxl_global_ko_ios'),
-    ('com.nutryxl.nutrition.app', 'ur', 'all', 'nutryxl_global_ur'),
-    ('com.nutryxl.nutrition.app', 'ur', 'android', 'nutryxl_global_ur_android'),
-    ('com.nutryxl.nutrition.app', 'ur', 'ios', 'nutryxl_global_ur_ios'),
-    ('com.nutryxl.nutrition.app', 'zh', 'all', 'nutryxl_global_zh'),
-    ('com.nutryxl.nutrition.app', 'zh', 'android', 'nutryxl_global_zh_android'),
-    ('com.nutryxl.nutrition.app', 'zh', 'ios', 'nutryxl_global_zh_ios')
-ON CONFLICT (appid, language, platform) DO NOTHING;
+    ('com.nutryxl.nutrition.app', 'google_play', 'monthly', 'nutryxl_premium', 'monthly', 10),
+    ('com.nutryxl.nutrition.app', 'google_play', 'annual', 'nutryxl_premium', 'annual', 20),
+    ('com.nutryxl.nutrition.app', 'google_play', 'lifetime', 'nutryxl_lifetime', '', 30),
+    ('com.nutryxl.nutrition.app', 'app_store', 'monthly', 'nutryxl_monthly', '', 10),
+    ('com.nutryxl.nutrition.app', 'app_store', 'annual', 'nutryxl_annual', '', 20),
+    ('com.nutryxl.nutrition.app', 'app_store', 'lifetime', 'nutryxl_lifetime', '', 30)
+ON CONFLICT (appid, store, plan_code) DO NOTHING;
